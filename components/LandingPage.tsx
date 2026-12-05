@@ -1,466 +1,313 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { 
-  Terminal, Cpu, Globe, Zap, ArrowRight, ShieldCheck, 
-  Check, Star, ChevronDown, ChevronUp,
-  Phone, Code, Upload, BarChart3, Radio, Play
+import { Link, useNavigate } from 'react-router-dom';
+import {
+  ArrowRight, Check, ChevronDown, Phone, Upload, Wand2, BarChart3, AudioLines, Mic, KeyRound, Workflow, PhoneCall, Play,
 } from 'lucide-react';
+import { useAuth } from '../contexts/AuthContext';
+import { Logo, BRAND } from './Logo';
+
+const STEPS = [
+  { icon: Wand2, title: 'Describe your agent', text: 'Set the tone, the product and the goal. Gemini writes the opening, objection handling and close.' },
+  { icon: Mic, title: 'Test it out loud', text: 'Talk to it in your browser with realtime voice. Interrupt it and it stops to listen.' },
+  { icon: Upload, title: 'Add your leads', text: 'Import a CSV or add people one at a time. Duplicates and bad numbers are filtered out.' },
+  { icon: PhoneCall, title: 'Run the campaign', text: 'Calls go out through Twilio. Transcripts, recordings and outcomes land in your dashboard.' },
+];
+
+const FEATURES = [
+  { icon: AudioLines, title: 'Realtime voice', text: 'Speech-to-speech with Gemini Live or OpenAI Realtime. No robotic gaps between turns.' },
+  { icon: KeyRound, title: 'Bring your own keys', text: 'Paste your Gemini key in Settings and pay the provider directly. Platform keys work too.' },
+  { icon: Workflow, title: 'Visual flow builder', text: 'Chain speech-to-text, LLM and text-to-speech nodes when you need full control.' },
+  { icon: BarChart3, title: 'Outcomes, not just calls', text: 'Every call is logged with duration, sentiment and recording, per campaign.' },
+];
+
+const PLANS = [
+  { name: 'Bootstrap', price: '$499', period: '/mo', features: ['1 agent', '500 calls / month', 'Basic analytics', 'Email support'], cta: 'Get started' },
+  { name: 'Scale', price: '$1,299', period: '/mo', features: ['5 agents', 'Unlimited calls*', 'Realtime transcription', 'CRM integration'], cta: 'Get started', featured: true },
+  { name: 'Enterprise', price: 'Custom', period: '', features: ['Custom voice cloning', 'On-premise deployment', 'Dedicated engineer', '99.99% SLA'], cta: 'Talk to us' },
+];
+
+const FAQ = [
+  { q: 'Can I interrupt the agent while it’s talking?', a: 'Yes. With realtime voice the agent stops as soon as you start speaking, then answers what you said.' },
+  { q: 'Do I need my own API keys?', a: 'No, but you can. Add a Gemini key under Settings → API keys to use your own quota for realtime voice and script writing.' },
+  { q: 'Do I need my own Twilio account?', a: 'For Bootstrap you can use shared infrastructure. For Scale and above we recommend connecting your own Twilio account.' },
+  { q: 'What languages are supported?', a: 'English, Spanish, French, German and Portuguese today.' },
+];
+
+const TRANSCRIPT = [
+  { who: 'agent', text: 'Hi Priya, this is Maya from Northwind. Got a minute?' },
+  { who: 'user', text: 'Sure, but I’m between meetings.' },
+  { who: 'agent', text: 'I’ll be quick. Would a 15-minute demo on Thursday work?' },
+];
 
 const LandingPage: React.FC = () => {
   const navigate = useNavigate();
-
-  const [faqOpen, setFaqOpen] = useState<number | null>(null);
-
-  const toggleFaq = (index: number) => {
-    setFaqOpen(faqOpen === index ? null : index);
-  };
-
-  const scrollToSection = (sectionId: string) => {
-    const element = document.getElementById(sectionId);
-    if (element) {
-      element.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-  };
+  const { currentUser } = useAuth();
+  const [faqOpen, setFaqOpen] = useState<number | null>(0);
+  const start = () => navigate(currentUser ? '/app/dashboard' : '/signup');
 
   return (
-    <div className="min-h-screen bg-stone-100 text-black font-mono overflow-x-hidden selection:bg-orange-600 selection:text-white">
-      {/* Navbar */}
-      <nav className="fixed top-0 w-full z-50 bg-stone-100/90 backdrop-blur-md border-b-4 border-black px-6 py-4 flex justify-between items-center">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 bg-orange-600 flex items-center justify-center border-2 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
-            <Terminal className="h-6 w-6 text-white" />
-          </div>
-          <span className="text-xl font-black tracking-tighter uppercase hidden sm:inline">Voice.OS</span>
-        </div>
-        <div className="flex items-center gap-6">
-            <button 
-              onClick={() => scrollToSection('how-it-works')}
-              className="hidden md:block font-bold hover:underline decoration-2 underline-offset-4 bg-transparent border-none cursor-pointer"
-            >
-              PROCESS
+    <div className="min-h-screen bg-[var(--vo-bg)] text-neutral-900 overflow-x-hidden">
+      {/* Nav */}
+      <header className="sticky top-0 z-40 bg-[var(--vo-bg)]/75 backdrop-blur-md">
+        <div className="max-w-6xl mx-auto px-5 h-16 flex items-center justify-between gap-4">
+          <Link to="/"><Logo /></Link>
+          <nav className="hidden md:flex items-center gap-1 rounded-full bg-[var(--vo-surface)] px-1.5 py-1 shadow-[0_0_0_1px_rgba(0,0,0,.07),0_1px_2px_rgba(0,0,0,.03)]">
+            {[
+              ['How it works', '#how'],
+              ['Features', '#features'],
+              ['Demo', '#demo'],
+              ['Pricing', '#pricing'],
+              ['FAQ', '#faq'],
+            ].map(([label, href]) => (
+              <a key={href} href={href} onClick={(e) => { e.preventDefault(); document.querySelector(href)?.scrollIntoView({ behavior: 'smooth' }); }}
+                className="px-3.5 h-8 inline-flex items-center rounded-full text-[13px] text-neutral-600 hover:text-neutral-900 hover:bg-black/[.04] transition-colors">
+                {label}
+              </a>
+            ))}
+          </nav>
+          <div className="flex items-center gap-2">
+            {!currentUser && (
+              <Link to="/login" className="hidden sm:inline-flex h-9 px-3 items-center text-[13px] text-neutral-600 hover:text-neutral-900">Sign in</Link>
+            )}
+            <button onClick={start} className="vo-btn-primary">
+              {currentUser ? 'Open app' : 'Get started'} <ArrowRight className="h-3.5 w-3.5" />
             </button>
-            <button 
-              onClick={() => scrollToSection('pricing')}
-              className="hidden md:block font-bold hover:underline decoration-2 underline-offset-4 bg-transparent border-none cursor-pointer"
-            >
-              PRICING
-            </button>
-            <button 
-            onClick={() => navigate('/app/dashboard')}
-            className="bg-black text-white px-6 py-2 border-2 border-black font-bold uppercase hover:bg-white hover:text-black hover:shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] transition-all"
-            >
-            Enter System
-            </button>
-        </div>
-      </nav>
-
-      {/* Hero Section */}
-      <header className="relative pt-32 pb-20 px-6 border-b-4 border-black bg-stone-100">
-        <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
-          <div>
-            <div className="inline-block bg-orange-200 border-2 border-black px-3 py-1 mb-6 text-xs font-bold uppercase tracking-widest shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
-              v2.0 System Online
-            </div>
-            <h1 className="text-5xl md:text-7xl font-black leading-none mb-6 uppercase tracking-tighter">
-              The Future of <br/>
-              <span className="bg-orange-600 text-white px-2">Voice Sales</span> <br/>
-              Is Autonomous.
-            </h1>
-            <p className="text-xl md:text-2xl text-stone-600 mb-8 max-w-lg font-bold">
-              Deploy AI agents that talk, negotiate, and close deals in real-time. Zero latency. Infinite scale.
-            </p>
-            <div className="flex flex-col sm:flex-row gap-4">
-              <button 
-                onClick={() => navigate('/app/dashboard')}
-                className="flex items-center justify-center px-8 py-4 bg-black text-white border-2 border-black font-bold text-lg uppercase hover:bg-white hover:text-black hover:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all"
-              >
-                Initialize Agent <ArrowRight className="ml-2 h-5 w-5" />
-              </button>
-              <button className="flex items-center justify-center px-8 py-4 bg-white text-black border-2 border-black font-bold text-lg uppercase hover:bg-stone-100 hover:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] transition-all">
-                Read Documentation
-              </button>
-            </div>
-          </div>
-          
-          {/* Hero Visual / Grid Decoration */}
-          <div className="relative hidden lg:block h-[400px] border-4 border-black bg-black p-4 shadow-[12px_12px_0px_0px_rgba(200,200,200,1)]">
-            <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/graphy.png')] opacity-20"></div>
-            <div className="h-full w-full border-2 border-green-500/30 p-4 relative overflow-hidden flex flex-col">
-                <div className="flex justify-between text-green-500 font-mono text-xs mb-4">
-                    <span>SYS_ROOT</span>
-                    <span>CPU: 98%</span>
-                </div>
-                <div className="space-y-2 text-green-500 font-mono text-sm opacity-80">
-                    <p>{'>'} INITIATING NEURAL LINK...</p>
-                    <p>{'>'} CONNECTING TO TWILIO GATEWAY... [OK]</p>
-                    <p>{'>'} LOADING AGENT MODEL [GEMINI-FLASH-LATEST]...</p>
-                    <p>{'>'} SYNTHESIZING VOICE PATTERNS...</p>
-                    <p className="text-white animate-pulse">{'>'} READY FOR DEPLOYMENT_</p>
-                </div>
-                
-                {/* Abstract visualization */}
-                <div className="mt-auto grid grid-cols-4 gap-2">
-                    {[...Array(16)].map((_, i) => (
-                        <div key={i} className={`h-8 border border-green-900 ${i % 3 === 0 ? 'bg-green-500' : 'bg-transparent'}`}></div>
-                    ))}
-                </div>
-            </div>
           </div>
         </div>
       </header>
 
-      {/* Trusted By Section */}
-      <section className="py-10 border-b-4 border-black bg-white">
-        <div className="max-w-7xl mx-auto px-6">
-            <p className="text-center text-xs font-bold uppercase tracking-widest mb-6 text-stone-500">Trusted By Advanced Teams At</p>
-            <div className="flex flex-wrap justify-center gap-12 opacity-60 grayscale">
-                {['ACME_CORP', 'CYBER_DYNE', 'MASSIVE_DYNAMIC', 'TYRELL_CORP', 'WAYNE_ENT'].map((corp) => (
-                    <span key={corp} className="text-xl font-black uppercase tracking-tight">{corp}</span>
-                ))}
-            </div>
-        </div>
-      </section>
-
-      {/* Video Section */}
-      <section className="py-20 px-6 bg-black text-white border-b-4 border-black relative overflow-hidden">
-        {/* Background Grid */}
-        <div className="absolute inset-0 pointer-events-none opacity-20" 
-             style={{ backgroundImage: 'linear-gradient(#333 1px, transparent 1px), linear-gradient(90deg, #333 1px, transparent 1px)', backgroundSize: '40px 40px' }}>
-        </div>
-
-        <div className="max-w-5xl mx-auto relative z-10 text-center">
-            <div className="inline-block border-2 border-white px-4 py-1 mb-6 text-sm font-bold uppercase tracking-widest bg-black">
-                System Demonstration
-            </div>
-            <h2 className="text-3xl md:text-5xl font-black uppercase mb-12 tracking-tight">
-                Watch The Intelligence <span className="text-orange-500">In Action</span>
-            </h2>
-
-            <div className="relative w-full aspect-video border-4 border-white shadow-[12px_12px_0px_0px_rgba(255,165,0,1)] bg-stone-900 group">
-                 <iframe 
-                    width="100%" 
-                    height="100%" 
-                    src="https://www.youtube.com/embed/nrDoF9bg6jU" 
-                    title="Pitch Deck" 
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" 
-                    allowFullScreen
-                    className="w-full h-full"
-                ></iframe>
-            </div>
-            
-            <p className="mt-8 text-stone-400 font-mono text-sm max-w-2xl mx-auto">
-                DEMO_LOG: See how our agents handle objections, qualify leads, and update the CRM in real-time. No human intervention required.
-            </p>
-        </div>
-      </section>
-
-      {/* Pitch & Product Videos */}
-      <section id="videos" className="py-20 px-6 bg-white border-b-4 border-black">
-        <div className="max-w-7xl mx-auto">
-          <div className="mb-12 text-center">
-            <div className="inline-block border-2 border-black px-4 py-1 mb-6 text-sm font-bold uppercase tracking-widest bg-orange-100">
-              Media
-            </div>
-            <h2 className="text-4xl md:text-5xl font-black uppercase">Pitch Deck & Product Demo</h2>
-            <p className="mt-4 text-stone-600 max-w-2xl mx-auto">Two short videos showcasing our pitch deck and a live product demo. Click play or open on YouTube to view full screen.</p>
+      {/* Hero */}
+      <section className="relative">
+        <div className="absolute inset-0 vo-dots pointer-events-none" />
+        <div className="relative max-w-4xl mx-auto px-5 pt-16 sm:pt-24 pb-14 text-center">
+          <a href="#demo" onClick={(e) => { e.preventDefault(); document.querySelector('#demo')?.scrollIntoView({ behavior: 'smooth' }); }} className="vo-pill vo-fade-up hover:shadow-[0_0_0_1px_rgba(0,0,0,.12)] transition-shadow">
+            <span className="rounded-full bg-neutral-900 text-white text-[11px] font-medium px-2 py-0.5">New</span>
+            Realtime voice with Gemini Live
+            <ArrowRight className="h-3.5 w-3.5 text-neutral-500" />
+          </a>
+          <h1 className="mt-7 text-[44px] sm:text-[68px] leading-[1.02] tracking-[-0.055em] font-normal vo-fade-up" style={{ animationDelay: '60ms' }}>
+            Voice agents that call.
+            <br />
+            <span className="text-[#a1a1a8]">
+              And actually <span className="text-[var(--vo-orange)]">listen</span>.
+            </span>
+          </h1>
+          <p className="mt-6 text-[17px] leading-relaxed text-neutral-600 max-w-xl mx-auto vo-fade-up" style={{ animationDelay: '120ms' }}>
+            {BRAND} writes the <span className="vo-dashed">script</span>, talks to your leads in a natural voice, handles
+            interruptions, and books the <span className="vo-dashed">meeting</span>.
+          </p>
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-3 vo-fade-up" style={{ animationDelay: '180ms' }}>
+            <button onClick={start} className="vo-btn-primary vo-btn-lg">Get started <ArrowRight className="h-4 w-4" /></button>
+            <a href="#demo" onClick={(e) => { e.preventDefault(); document.querySelector('#demo')?.scrollIntoView({ behavior: 'smooth' }); }} className="vo-btn-secondary vo-btn-lg">
+              Watch the demo
+            </a>
           </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-            {[
-              { key: 'product', title: 'Product Demo', subtitle: 'Full walkthrough of the live demo', videoId: '5Cb7tLv5Rko' }
-            ].map((v) => (
-              <div key={v.key} className="relative bg-black text-white border-4 border-black p-4 shadow-[12px_12px_0px_0px_rgba(0,0,0,1)] md:col-span-2 md:max-w-3xl md:mx-auto">
-                <div className="flex items-center justify-between mb-4">
-                  <div>
-                    <h3 className="text-xl font-bold uppercase">{v.title}</h3>
-                    <p className="text-sm text-stone-300">{v.subtitle}</p>
-                  </div>
-                  <a
-                    href={`https://youtu.be/${v.videoId}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-2 bg-orange-600 text-black px-3 py-2 font-bold uppercase border-2 border-black hover:bg-white hover:text-orange-600 transition-all"
-                  >
-                    <Play className="h-4 w-4" />
-                    Watch on YouTube
-                  </a>
-                </div>
-
-                <div className="relative w-full aspect-video bg-stone-900 border-4 border-white">
-                  <iframe
-                    src={`https://www.youtube.com/embed/${v.videoId}`}
-                    title={`${v.title} Video`}
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                    allowFullScreen
-                    className="w-full h-full border-0"
-                  ></iframe>
-                </div>
-
-                <p className="mt-4 text-sm text-stone-300">Short clips to help partners and customers quickly understand what Voice.OS can do — perfect for decks, demos, or investor meetings.</p>
-              </div>
+          <ul className="mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-[13px] text-neutral-600 vo-fade-up" style={{ animationDelay: '220ms' }}>
+            {['Free to start', 'Bring your own API key', 'Interruptible, realtime voice'].map((t) => (
+              <li key={t} className="inline-flex items-center gap-1.5">
+                <span className="h-4 w-4 rounded-full bg-emerald-500 text-white inline-flex items-center justify-center"><Check className="h-2.5 w-2.5" strokeWidth={3} /></span>
+                {t}
+              </li>
             ))}
+          </ul>
+        </div>
+
+        {/* Product preview */}
+        <div className="relative max-w-5xl mx-auto px-5 pb-20 vo-fade-up" style={{ animationDelay: '280ms' }}>
+          <div className="rounded-[20px] bg-[var(--vo-surface-2)] p-2 shadow-[0_0_0_1px_rgba(0,0,0,.06),0_30px_60px_-30px_rgba(0,0,0,.25)]">
+            <div className="rounded-[14px] bg-white overflow-hidden shadow-[0_0_0_1px_rgba(0,0,0,.05)]">
+              <div className="flex items-center gap-4 px-4 h-12 border-b border-[var(--vo-line)]">
+                <Logo className="text-[13px]" />
+                <div className="hidden sm:flex items-center gap-1 text-[12px] text-neutral-500">
+                  <span className="px-2.5 py-1 rounded-md bg-[var(--vo-surface-2)] text-neutral-900">Agents</span>
+                  <span className="px-2.5 py-1">Leads</span>
+                  <span className="px-2.5 py-1">Campaigns</span>
+                  <span className="px-2.5 py-1">Calls</span>
+                </div>
+                <span className="ml-auto h-6 w-6 rounded-full bg-[var(--vo-surface-2)] text-[10px] flex items-center justify-center">AK</span>
+              </div>
+              <div className="grid md:grid-cols-[1fr_260px] text-left">
+                <div className="p-5 sm:p-6">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <p className="font-medium">Live test call</p>
+                      <p className="text-[13px] text-neutral-500">Maya · Friendly · Book a demo</p>
+                    </div>
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 text-emerald-700 text-[12px] px-2.5 py-1">
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" /> Listening
+                    </span>
+                  </div>
+                  <div className="mt-5 space-y-2.5">
+                    {TRANSCRIPT.map((l, i) => (
+                      <div key={i} className={`flex ${l.who === 'user' ? 'justify-end' : ''}`}>
+                        <div className={`max-w-[80%] rounded-2xl px-3.5 py-2 text-[13px] ${l.who === 'user' ? 'bg-neutral-900 text-white rounded-br-md' : 'bg-[var(--vo-surface-2)] rounded-bl-md'}`}>
+                          {l.text}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="mt-5 flex items-center gap-1 h-8">
+                    {Array.from({ length: 48 }).map((_, i) => (
+                      <span key={i} className="w-1 rounded-full bg-[var(--vo-accent)]/70" style={{ height: `${20 + Math.abs(Math.sin(i * 0.7)) * 80}%`, opacity: 0.35 + Math.abs(Math.cos(i * 0.4)) * 0.65 }} />
+                    ))}
+                  </div>
+                </div>
+                <aside className="border-t md:border-t-0 md:border-l border-[var(--vo-line)] p-5 bg-[var(--vo-surface)]">
+                  <p className="text-[12px] font-medium text-neutral-500 mb-3">This week</p>
+                  {[
+                    ['Calls placed', '1,284'],
+                    ['Connected', '61%'],
+                    ['Meetings booked', '87'],
+                  ].map(([k, v]) => (
+                    <div key={k} className="flex items-center justify-between py-2 text-[13px]">
+                      <span className="text-neutral-600">{k}</span>
+                      <span className="font-medium tabular-nums">{v}</span>
+                    </div>
+                  ))}
+                  <div className="mt-3 rounded-xl bg-white p-3 shadow-[0_0_0_1px_rgba(0,0,0,.06)]">
+                    <p className="text-[12px] text-neutral-500">Next up</p>
+                    <p className="text-[13px] font-medium mt-0.5">Q1 outbound · 240 leads</p>
+                    <div className="mt-2 h-1.5 rounded-full bg-[var(--vo-surface-2)] overflow-hidden">
+                      <div className="h-full w-[38%] bg-gradient-to-r from-[#5b93ff] to-[#3a71f2]" />
+                    </div>
+                  </div>
+                </aside>
+              </div>
+            </div>
+          </div>
+          <p className="text-center text-[12px] text-neutral-400 mt-3">Illustrative preview</p>
+        </div>
+      </section>
+
+      {/* How it works */}
+      <Section id="how" eyebrow="How it works" title="From idea to a ringing phone" subtitle="Four steps. Most teams place their first test call in under ten minutes.">
+        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {STEPS.map((s, i) => (
+            <div key={s.title} className="vo-panel p-5">
+              <div className="flex items-center justify-between">
+                <div className="vo-icon-tile"><s.icon className="h-4 w-4" /></div>
+                <span className="text-[12px] text-neutral-400 tabular-nums">0{i + 1}</span>
+              </div>
+              <h3 className="mt-4 font-medium">{s.title}</h3>
+              <p className="mt-1.5 text-[13px] leading-relaxed text-neutral-600">{s.text}</p>
+            </div>
+          ))}
+        </div>
+      </Section>
+
+      {/* Features */}
+      <Section id="features" eyebrow="Features" title="Built for calls that feel human">
+        <div className="grid md:grid-cols-2 gap-4">
+          {FEATURES.map((f) => (
+            <div key={f.title} className="vo-panel p-6 flex gap-4">
+              <div className="vo-icon-tile"><f.icon className="h-4 w-4" /></div>
+              <div>
+                <h3 className="font-medium">{f.title}</h3>
+                <p className="mt-1 text-[14px] leading-relaxed text-neutral-600">{f.text}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </Section>
+
+      {/* Demo */}
+      <Section id="demo" eyebrow="Demo" title="See a full walkthrough">
+        <div className="rounded-[20px] bg-[var(--vo-surface-2)] p-2 shadow-[0_0_0_1px_rgba(0,0,0,.06)] max-w-4xl mx-auto">
+          <div className="aspect-video rounded-[14px] overflow-hidden bg-black">
+            <iframe
+              className="w-full h-full"
+              src="https://www.youtube.com/embed/5Cb7tLv5Rko"
+              title={`${BRAND} product demo`}
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+              allowFullScreen
+            />
           </div>
         </div>
-      </section>
-
-      {/* How It Works */}
-      <section id="how-it-works" className="py-20 px-6 bg-stone-100 border-b-4 border-black">
-        <div className="max-w-7xl mx-auto">
-            <div className="mb-16">
-                <h2 className="text-4xl md:text-5xl font-black uppercase mb-4">Deployment Protocol</h2>
-                <div className="h-2 w-32 bg-black"></div>
-                <p className="mt-4 text-xl text-stone-600 font-bold max-w-2xl">Four steps to fully autonomous sales operations.</p>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
-                {[
-                    { title: "Define Agent", icon: Code, text: "Set tone, goals, and products. AI generates the perfect script instantly." },
-                    { title: "Upload Data", icon: Upload, text: "Import CSV leads. System validates numbers and filters duplicates." },
-                    { title: "Execute", icon: Phone, text: "Launch campaign. 1000s of parallel calls initiated via Twilio." },
-                    { title: "Analyze", icon: BarChart3, text: "Review transcripts, lead scores, and conversion metrics in real-time." }
-                ].map((step, idx) => (
-                    <div key={idx} className="relative bg-white border-2 border-black p-6 shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] hover:translate-y-[-4px] hover:shadow-[12px_12px_0px_0px_rgba(0,0,0,1)] transition-all group">
-                        <div className="absolute -top-4 -left-4 w-10 h-10 bg-black text-white flex items-center justify-center font-bold text-xl border-2 border-white">
-                            {idx + 1}
-                        </div>
-                        <div className="h-12 w-12 bg-stone-100 border-2 border-black flex items-center justify-center mb-6 group-hover:bg-orange-100 transition-colors">
-                            <step.icon className="h-6 w-6 text-black" />
-                        </div>
-                        <h3 className="text-xl font-bold uppercase mb-3 border-b-2 border-black pb-2 inline-block">{step.title}</h3>
-                        <p className="text-stone-600 text-sm font-medium leading-relaxed">
-                            {step.text}
-                        </p>
-                    </div>
-                ))}
-            </div>
+        <div className="text-center mt-4">
+          <a href="https://youtu.be/nrDoF9bg6jU" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-[13px] text-neutral-600 hover:text-neutral-900">
+            <Play className="h-3.5 w-3.5" /> Watch the short intro too
+          </a>
         </div>
-      </section>
-
-      {/* Features Grid */}
-      <section className="py-20 px-6 bg-white border-b-4 border-black">
-        <div className="max-w-7xl mx-auto">
-            <div className="text-center mb-16">
-                <div className="inline-block px-3 py-1 bg-green-100 border-2 border-black text-xs font-bold uppercase tracking-widest mb-4">
-                    System Capabilities
-                </div>
-                <h2 className="text-4xl font-black uppercase mb-4">Built For Scale</h2>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-                {/* Card 1 */}
-                <div className="bg-stone-50 p-8 border-2 border-black hover:bg-white transition-colors">
-                    <Cpu className="h-8 w-8 text-orange-600 mb-4" />
-                    <h3 className="text-xl font-bold uppercase mb-3">LLM Brain</h3>
-                    <p className="text-stone-600">
-                        Powered by Gemini 2.0 Flash. Understands context, nuance, and interruptions better than human reps.
-                    </p>
-                </div>
-
-                {/* Card 2 */}
-                <div className="bg-stone-50 p-8 border-2 border-black hover:bg-white transition-colors">
-                    <Globe className="h-8 w-8 text-blue-600 mb-4" />
-                    <h3 className="text-xl font-bold uppercase mb-3">Global Telephony</h3>
-                    <p className="text-stone-600">
-                        Instant provisioning of local numbers in 100+ countries. Low-latency voice streaming.
-                    </p>
-                </div>
-
-                {/* Card 3 */}
-                <div className="bg-stone-50 p-8 border-2 border-black hover:bg-white transition-colors">
-                    <Zap className="h-8 w-8 text-green-600 mb-4" />
-                    <h3 className="text-xl font-bold uppercase mb-3">Sub-Second Latency</h3>
-                    <p className="text-stone-600">
-                        Optimized architecture ensures the AI responds instantly, maintaining natural conversation flow.
-                    </p>
-                </div>
-                
-                {/* Card 4 */}
-                <div className="bg-stone-50 p-8 border-2 border-black hover:bg-white transition-colors">
-                    <Radio className="h-8 w-8 text-purple-600 mb-4" />
-                    <h3 className="text-xl font-bold uppercase mb-3">Text-to-Speech</h3>
-                    <p className="text-stone-600">
-                        Generate high-quality speech from text with 100+ pre-made voices. (Voice cloning is coming soon — paid feature.)
-                    </p>
-                </div>
-
-                 {/* Card 5 */}
-                 <div className="bg-stone-50 p-8 border-2 border-black hover:bg-white transition-colors">
-                    <ShieldCheck className="h-8 w-8 text-red-600 mb-4" />
-                    <h3 className="text-xl font-bold uppercase mb-3">Compliance Guard</h3>
-                    <p className="text-stone-600">
-                        Automatic filtering of DNC lists and adherence to calling hour regulations per region.
-                    </p>
-                </div>
-
-                 {/* Card 6 */}
-                 <div className="bg-stone-50 p-8 border-2 border-black hover:bg-white transition-colors">
-                    <BarChart3 className="h-8 w-8 text-yellow-600 mb-4" />
-                    <h3 className="text-xl font-bold uppercase mb-3">Auto-CRM</h3>
-                    <p className="text-stone-600">
-                        Calls are summarized, leads are scored (1-100), and data is pushed to your CRM automatically.
-                    </p>
-                </div>
-            </div>
-        </div>
-      </section>
-
-      {/* Testimonials */}
-      <section className="py-20 px-6 bg-stone-900 text-white border-b-4 border-black">
-        <div className="max-w-7xl mx-auto">
-            <h2 className="text-4xl font-black uppercase mb-12 text-center text-white">User Logs</h2>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-                {[
-                    { name: "ALEX_R", role: "SALES_DIR", text: "We replaced our entire SDR team. Lead qual speed increased by 400%. ROI is mathematically impossible to ignore." },
-                    { name: "SARAH_K", role: "FOUNDER", text: "Latency is zero. Customers literally cannot tell they are speaking to a machine. This is the singularity of sales." },
-                    { name: "DAVID_M", role: "VP_MKTG", text: "Setup took 15 mins. Uploaded 10k leads and had qualified appointments booking my calendar while I slept." }
-                ].map((t, i) => (
-                    <div key={i} className="bg-black border-2 border-stone-700 p-6 font-mono text-sm shadow-[8px_8px_0px_0px_rgba(255,255,255,0.2)]">
-                        <div className="flex items-center text-green-500 mb-4 border-b border-stone-800 pb-2">
-                            <Terminal className="h-4 w-4 mr-2" />
-                            <span className="font-bold">{t.name}@{t.role}:~$ cat review.txt</span>
-                        </div>
-                        <p className="text-stone-300 mb-4 leading-relaxed">
-                            "{t.text}"
-                        </p>
-                        <div className="flex text-yellow-500">
-                            {[...Array(5)].map((_, j) => <Star key={j} className="h-4 w-4 fill-current" />)}
-                        </div>
-                    </div>
-                ))}
-            </div>
-        </div>
-      </section>
+      </Section>
 
       {/* Pricing */}
-      <section id="pricing" className="py-20 px-6 bg-stone-100 border-b-4 border-black">
-        <div className="max-w-7xl mx-auto">
-            <h2 className="text-4xl font-black uppercase mb-12 text-center">System Access</h2>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-8 items-start">
-                {/* Basic */}
-                <div className="bg-white border-2 border-black p-8">
-                    <h3 className="text-2xl font-black uppercase mb-2">Bootstrap</h3>
-                    <div className="text-4xl font-bold mb-6">$499<span className="text-sm font-normal text-stone-500">/mo</span></div>
-                    <ul className="space-y-4 mb-8 text-sm font-bold text-stone-600">
-                        <li className="flex items-center"><Check className="h-4 w-4 mr-2 text-black" /> 1 Agent Instance</li>
-                        <li className="flex items-center"><Check className="h-4 w-4 mr-2 text-black" /> 500 Calls / mo</li>
-                        <li className="flex items-center"><Check className="h-4 w-4 mr-2 text-black" /> Basic Analytics</li>
-                        <li className="flex items-center"><Check className="h-4 w-4 mr-2 text-black" /> Email Support</li>
-                    </ul>
-                    <button 
-                      onClick={() => navigate('/login')}
-                      className="w-full py-3 border-2 border-black font-bold uppercase hover:bg-black hover:text-white transition-all"
-                    >
-                      Select
-                    </button>
-                </div>
-
-                {/* Pro */}
-                <div className="bg-black text-white border-4 border-black p-8 transform md:-translate-y-4 shadow-[12px_12px_0px_0px_rgba(255,165,0,1)] relative">
-                    <div className="absolute top-0 right-0 bg-orange-600 text-white text-xs font-bold px-3 py-1 uppercase">Recommended</div>
-                    <h3 className="text-2xl font-black uppercase mb-2">Scale</h3>
-                    <div className="text-4xl font-bold mb-6">$1,299<span className="text-sm font-normal text-stone-400">/mo</span></div>
-                    <ul className="space-y-4 mb-8 text-sm font-bold text-stone-300">
-                        <li className="flex items-center"><Check className="h-4 w-4 mr-2 text-orange-500" /> 5 Agent Instances</li>
-                        <li className="flex items-center"><Check className="h-4 w-4 mr-2 text-orange-500" /> Unlimited Calls*</li>
-                        <li className="flex items-center"><Check className="h-4 w-4 mr-2 text-orange-500" /> Real-time Transcription</li>
-                        <li className="flex items-center"><Check className="h-4 w-4 mr-2 text-orange-500" /> CRM Integration</li>
-                    </ul>
-                    <button 
-                      onClick={() => navigate('/login')}
-                      className="w-full py-3 bg-white text-black border-2 border-white font-bold uppercase hover:bg-orange-600 hover:text-white hover:border-orange-600 transition-all"
-                    >
-                      Deploy Now
-                    </button>
-                </div>
-
-                {/* Enterprise */}
-                <div className="bg-white border-2 border-black p-8">
-                    <h3 className="text-2xl font-black uppercase mb-2">Enterprise</h3>
-                    <div className="text-4xl font-bold mb-6">CUSTOM</div>
-                    <ul className="space-y-4 mb-8 text-sm font-bold text-stone-600">
-                        <li className="flex items-center"><Check className="h-4 w-4 mr-2 text-black" /> Custom Voice Cloning (Coming Soon, Paid)</li>
-                        <li className="flex items-center"><Check className="h-4 w-4 mr-2 text-black" /> On-premise Deployment</li>
-                        <li className="flex items-center"><Check className="h-4 w-4 mr-2 text-black" /> Dedicated Engineer</li>
-                        <li className="flex items-center"><Check className="h-4 w-4 mr-2 text-black" /> SLA 99.99%</li>
-                    </ul>
-                    <button 
-                      onClick={() => navigate('/login')}
-                      className="w-full py-3 border-2 border-black font-bold uppercase hover:bg-black hover:text-white transition-all"
-                    >
-                      Contact Sales
-                    </button>
-                </div>
+      <Section id="pricing" eyebrow="Pricing" title="Simple plans that scale with you">
+        <div className="grid md:grid-cols-3 gap-4 max-w-5xl mx-auto">
+          {PLANS.map((p) => (
+            <div key={p.name} className={`rounded-[16px] p-6 flex flex-col ${p.featured ? 'bg-white shadow-[0_0_0_1.5px_var(--vo-accent),0_20px_40px_-24px_rgba(58,113,242,.5)]' : 'vo-panel'}`}>
+              <div className="flex items-center justify-between">
+                <h3 className="font-medium">{p.name}</h3>
+                {p.featured && <span className="text-[11px] font-medium rounded-full bg-[var(--vo-accent)]/10 text-[var(--vo-accent)] px-2 py-0.5">Popular</span>}
+              </div>
+              <p className="mt-4 text-[36px] tracking-[-0.04em]">
+                {p.price}
+                <span className="text-[14px] text-neutral-500 tracking-normal">{p.period}</span>
+              </p>
+              <ul className="mt-5 space-y-2.5 flex-1">
+                {p.features.map((f) => (
+                  <li key={f} className="flex items-center gap-2 text-[14px] text-neutral-700">
+                    <Check className="h-4 w-4 text-emerald-600" /> {f}
+                  </li>
+                ))}
+              </ul>
+              <button onClick={start} className={`${p.featured ? 'vo-btn-primary' : 'vo-btn-secondary'} w-full mt-6`}>{p.cta}</button>
             </div>
+          ))}
         </div>
-      </section>
+      </Section>
 
       {/* FAQ */}
-      <section className="py-20 px-6 bg-white border-b-4 border-black">
-        <div className="max-w-3xl mx-auto">
-            <h2 className="text-4xl font-black uppercase mb-12 text-center">System Queries</h2>
-            <div className="space-y-4">
-                {[
-                    { q: "Is this compliant with US calling laws?", a: "Yes. Our system includes mandatory DNC checking, time-zone awareness calling windows, and required disclosure injection." },
-                    { q: "Can I interrupt the AI while it speaks?", a: "Absolutely. Our low-latency architecture handles interruptions gracefully, stopping speech immediately to listen, just like a human." },
-                    { q: "What languages are supported?", a: "Currently supports English, Spanish, French, German, and Portuguese with native accents." },
-                    { q: "Do I need my own Twilio account?", a: "For the Bootstrap plan, you can use our shared infrastructure. For Scale and above, we recommend connecting your own Twilio SID." }
-                ].map((item, idx) => (
-                    <div key={idx} className="border-2 border-black">
-                        <button 
-                            onClick={() => toggleFaq(idx)}
-                            className="w-full flex justify-between items-center p-4 bg-stone-50 hover:bg-stone-100 font-bold uppercase text-left"
-                        >
-                            <span>{item.q}</span>
-                            {faqOpen === idx ? <ChevronUp className="h-5 w-5" /> : <ChevronDown className="h-5 w-5" />}
-                        </button>
-                        {faqOpen === idx && (
-                            <div className="p-4 bg-white border-t-2 border-black text-stone-600 font-medium">
-                                {item.a}
-                            </div>
-                        )}
-                    </div>
-                ))}
+      <Section id="faq" eyebrow="FAQ" title="Questions, answered">
+        <div className="max-w-2xl mx-auto vo-panel divide-y divide-[var(--vo-line)]">
+          {FAQ.map((item, idx) => (
+            <div key={item.q}>
+              <button onClick={() => setFaqOpen(faqOpen === idx ? null : idx)} className="w-full flex items-center justify-between gap-4 px-5 py-4 text-left text-[15px] font-medium">
+                {item.q}
+                <ChevronDown className={`h-4 w-4 text-neutral-400 shrink-0 transition-transform ${faqOpen === idx ? 'rotate-180' : ''}`} />
+              </button>
+              {faqOpen === idx && <p className="px-5 pb-4 -mt-1 text-[14px] leading-relaxed text-neutral-600">{item.a}</p>}
             </div>
+          ))}
+        </div>
+      </Section>
+
+      {/* CTA */}
+      <section className="px-5 pb-20">
+        <div className="relative max-w-5xl mx-auto rounded-[24px] bg-neutral-900 text-white px-6 py-14 text-center overflow-hidden">
+          <div className="absolute inset-0 opacity-[.15]" style={{ backgroundImage: 'radial-gradient(#fff 1px, transparent 1px)', backgroundSize: '14px 14px' }} />
+          <div className="relative">
+            <h2 className="text-[32px] sm:text-[40px] tracking-[-0.04em] leading-tight">
+              Make your first call <span className="text-[var(--vo-orange)]">today</span>.
+            </h2>
+            <p className="mt-3 text-neutral-400 text-[15px]">Build an agent, talk to it, then let it dial.</p>
+            <button onClick={start} className="vo-btn-primary vo-btn-lg mt-7">
+              <Phone className="h-4 w-4" /> Get started free
+            </button>
+          </div>
         </div>
       </section>
 
-      {/* CTA Footer */}
-      <footer className="bg-stone-900 text-stone-400 py-12 px-6">
-        <div className="max-w-7xl mx-auto">
-            <div className="flex flex-col md:flex-row justify-between items-center gap-6 mb-12 border-b border-stone-800 pb-12">
-                <div className="max-w-xl">
-                    <h3 className="text-3xl font-black text-white uppercase mb-4">Ready to Automate?</h3>
-                    <p>Join 500+ forward-thinking sales teams deploying Voice.OS today.</p>
-                </div>
-                <button 
-                    onClick={() => navigate('/app/dashboard')}
-                    className="bg-orange-600 text-white px-8 py-4 border-2 border-transparent font-bold uppercase hover:bg-white hover:text-orange-600 transition-all text-lg"
-                >
-                    Get Started Free
-                </button>
-            </div>
-
-            <div className="flex flex-col md:flex-row justify-between items-center gap-6">
-                <div className="flex items-center gap-2">
-                    <Terminal className="h-5 w-5 text-orange-600" />
-                    <span className="font-bold text-white uppercase tracking-wider">Voice.OS Systems</span>
-                </div>
-                
-                <div className="flex gap-8 text-sm font-bold uppercase">
-                    <a href="#" className="hover:text-white transition-colors">Privacy Protocol</a>
-                    <a href="#" className="hover:text-white transition-colors">Terms of Engagement</a>
-                    <a href="#" className="hover:text-white transition-colors">System Status</a>
-                </div>
-
-                <div className="flex items-center gap-2 text-xs">
-                    <ShieldCheck className="h-4 w-4 text-green-500" />
-                    <span>ALL SYSTEMS OPERATIONAL</span>
-                </div>
-            </div>
+      <footer className="border-t border-[var(--vo-line)]">
+        <div className="max-w-6xl mx-auto px-5 h-16 flex items-center justify-between text-[13px] text-neutral-500">
+          <Logo className="text-[13px]" />
+          <span>© {new Date().getFullYear()} {BRAND}</span>
         </div>
       </footer>
     </div>
   );
 };
+
+const Section: React.FC<{ id: string; eyebrow: string; title: string; subtitle?: string; children: React.ReactNode }> = ({ id, eyebrow, title, subtitle, children }) => (
+  <section id={id} className="px-5 py-20 scroll-mt-16">
+    <div className="max-w-6xl mx-auto">
+      <div className="text-center mb-10">
+        <p className="text-[13px] font-medium text-[var(--vo-accent)]">{eyebrow}</p>
+        <h2 className="mt-2 text-[32px] sm:text-[40px] leading-tight tracking-[-0.045em]">{title}</h2>
+        {subtitle && <p className="mt-3 text-neutral-600 text-[15px] max-w-xl mx-auto">{subtitle}</p>}
+      </div>
+      {children}
+    </div>
+  </section>
+);
 
 export default LandingPage;

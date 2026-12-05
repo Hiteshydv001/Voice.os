@@ -1,227 +1,368 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { Mic, MicOff, X, Terminal } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Mic, MicOff, PhoneOff, Send, X, Sparkles, KeyRound, Loader2 } from 'lucide-react';
 import { Agent, ChatMessage } from '../types';
 import { chatWithAgent } from '../services/geminiService';
+import { APIKeyService } from '../services/apiKeyService';
+import { GeminiLiveSession, LiveStatus, buildAgentInstruction } from '../services/geminiLiveService';
 
 interface CallSimulatorProps {
   agent: Agent;
   onClose: () => void;
 }
 
+type Line = ChatMessage & { final: boolean };
+
+const STATUS_LABEL: Record<LiveStatus, string> = {
+  idle: 'Ready',
+  connecting: 'Connecting…',
+  listening: 'Listening',
+  speaking: 'Speaking',
+  ended: 'Call ended',
+  error: 'Error',
+};
+
+function openingFor(agent: Agent) {
+  return agent.script.opening.replace(
+    /(?:Hello|Hi|Hey),?\s+(?:this\s+is|I'm|I am)\s+[A-Za-z0-9_]+/i,
+    (m) => `${m.split(/\s+(?:this\s+is|I'm|I am)\s+/i)[0]} this is ${agent.name}`
+  );
+}
+
 const CallSimulator: React.FC<CallSimulatorProps> = ({ agent, onClose }) => {
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [isListening, setIsListening] = useState(false);
-  const [isSpeaking, setIsSpeaking] = useState(false);
-  const [inputText, setInputText] = useState('');
-  const [status, setStatus] = useState('INIT_CONNECTION...');
-  
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const settings = useRef(APIKeyService.getVoiceSettings()).current;
+  const isLive = settings.engine === 'gemini-live';
 
-  // Auto-scroll to bottom
+  const [lines, setLines] = useState<Line[]>([]);
+  const [status, setStatus] = useState<LiveStatus>('idle');
+  const [error, setError] = useState('');
+  const [muted, setMuted] = useState(false);
+  const [input, setInput] = useState('');
+  const [micLevel, setMicLevel] = useState(0);
+
+  const liveRef = useRef<GeminiLiveSession | null>(null);
+  const endRef = useRef<HTMLDivElement>(null);
+  const linesRef = useRef<Line[]>([]);
+  linesRef.current = lines;
+
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+    endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, [lines]);
 
-  // Initial greeting
-  useEffect(() => {
-    const startCall = async () => {
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      setStatus('CONNECTED');
-      
-      // Replace any placeholder name in the script with the actual agent name
-      let greetingText = agent.script.opening;
-      // Replace common name placeholders with actual agent name - handles all patterns
-      greetingText = greetingText.replace(/(?:Hello|Hi|Hey),?\s+(?:this\s+is|I'm|I am)\s+[A-Za-z0-9_]+/gi, (match) => {
-        const greeting = match.split(/\s+(?:this\s+is|I'm|I am)\s+/i)[0];
-        return `${greeting} this is ${agent.name}`;
-      });
-      
-      const initialMsg: ChatMessage = {
-        role: 'agent',
-        text: greetingText,
-        timestamp: Date.now()
-      };
-      setMessages([initialMsg]);
-      speak(greetingText);
-    };
-    startCall();
-    
-    // Cleanup speech synthesis on unmount
-    return () => {
-      window.speechSynthesis.cancel();
-    };
-  }, [agent]);
+  // Merge a streaming transcript chunk into the last line of the same speaker.
+  const upsert = useCallback((role: 'user' | 'agent', text: string, final: boolean) => {
+    setLines((prev) => {
+      const last = prev[prev.length - 1];
+      if (last && last.role === role && !last.final) {
+        const next = prev.slice(0, -1);
+        next.push({ ...last, text, final });
+        return next;
+      }
+      return [...prev, { role, text, final, timestamp: Date.now() }];
+    });
+  }, []);
 
-  const speak = (text: string) => {
-    if (!window.speechSynthesis) return;
-    
-    // Cancel any current speech
-    window.speechSynthesis.cancel();
+  // ---------------------------------------------------------------- Gemini Live
+  const startLive = useCallback(async () => {
+    setError('');
+    setLines([]);
+    const session = new GeminiLiveSession(
+      {
+        apiKey: settings.geminiKey,
+        model: settings.model,
+        voice: settings.voice,
+        systemInstruction: buildAgentInstruction(agent),
+        openingLine: openingFor(agent),
+      },
+      {
+        onStatus: setStatus,
+        onTranscript: upsert,
+        onError: setError,
+        onMicLevel: setMicLevel,
+      }
+    );
+    liveRef.current = session;
+    await session.start();
+  }, [agent, settings, upsert]);
 
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.rate = 1.0;
-    utterance.pitch = 1.0;
-    
-    // Try to find a good voice
-    const voices = window.speechSynthesis.getVoices();
-    const preferredVoice = voices.find(v => v.name.includes('Google US English')) || voices[0];
-    if (preferredVoice) utterance.voice = preferredVoice;
+  // ------------------------------------------------------ Browser fallback (STT/TTS)
+  const recognitionRef = useRef<any>(null);
+  const speakingRef = useRef(false);
+  const activeRef = useRef(false);
+  const busyRef = useRef(false);
+  const mutedRef = useRef(false);
+  mutedRef.current = muted;
 
-    utterance.onstart = () => setIsSpeaking(true);
-    utterance.onend = () => setIsSpeaking(false);
-    
-    window.speechSynthesis.speak(utterance);
-  };
-
-  const handleSendMessage = async () => {
-    if (!inputText.trim()) return;
-
-    const userMsg: ChatMessage = {
-      role: 'user',
-      text: inputText,
-      timestamp: Date.now()
-    };
-    
-    setMessages(prev => [...prev, userMsg]);
-    setInputText('');
-    setStatus('PROCESSING_INPUT...');
-
+  const listen = useCallback(() => {
+    if (!activeRef.current || speakingRef.current || mutedRef.current) return;
+    const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SR) return;
     try {
-      const agentResponseText = await chatWithAgent(agent, messages, userMsg.text);
-      
-      const agentMsg: ChatMessage = {
-        role: 'agent',
-        text: agentResponseText,
-        timestamp: Date.now()
-      };
-      
-      setMessages(prev => [...prev, agentMsg]);
-      setStatus('CONNECTED');
-      speak(agentResponseText);
-    } catch (error) {
-      console.error(error);
-      setStatus('NET_ERR');
+      recognitionRef.current?.abort();
+    } catch {
+      /* noop */
+    }
+    const rec = new SR();
+    rec.lang = 'en-US';
+    rec.interimResults = true;
+    rec.continuous = false;
+    rec.onresult = (e: any) => {
+      let text = '';
+      let isFinal = false;
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        text += e.results[i][0].transcript;
+        if (e.results[i].isFinal) isFinal = true;
+      }
+      upsert('user', text.trim(), isFinal);
+      if (isFinal && text.trim()) respond(text.trim());
+    };
+    rec.onend = () => {
+      // Keep the line open: restart unless we're answering or the agent is talking.
+      if (activeRef.current && !speakingRef.current && !busyRef.current) setTimeout(listen, 150);
+    };
+    rec.onerror = (e: any) => {
+      if (e.error === 'not-allowed') {
+        setError('Microphone access was blocked. Allow the mic and try again, or type below.');
+        activeRef.current = false;
+      }
+    };
+    recognitionRef.current = rec;
+    try {
+      rec.start();
+      setStatus('listening');
+    } catch {
+      /* already started */
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [upsert]);
+
+  const speak = useCallback(
+    (text: string) =>
+      new Promise<void>((resolve) => {
+        const synth = window.speechSynthesis;
+        if (!synth) return resolve();
+        synth.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        const voices = synth.getVoices();
+        u.voice =
+          voices.find((v) => /Google US English|Samantha|Aria|Jenny/i.test(v.name)) ||
+          voices.find((v) => v.lang?.startsWith('en')) ||
+          null;
+        u.onstart = () => {
+          speakingRef.current = true;
+          setStatus('speaking');
+        };
+        const done = () => {
+          speakingRef.current = false;
+          resolve();
+        };
+        u.onend = done;
+        u.onerror = done;
+        try {
+          recognitionRef.current?.abort();
+        } catch {
+          /* noop */
+        }
+        synth.speak(u);
+      }),
+    []
+  );
+
+  const respond = useCallback(
+    async (userText: string) => {
+      busyRef.current = true;
+      setStatus('connecting');
+      const history: ChatMessage[] = linesRef.current.filter((l) => l.final).map(({ role, text, timestamp }) => ({ role, text, timestamp }));
+      const reply = await chatWithAgent(agent, history, userText);
+      upsert('agent', reply, true);
+      busyRef.current = false;
+      await speak(reply);
+      if (activeRef.current) listen();
+    },
+    [agent, listen, speak, upsert]
+  );
+
+  const startBrowser = useCallback(async () => {
+    setError('');
+    setLines([]);
+    activeRef.current = true;
+    const opening = openingFor(agent);
+    upsert('agent', opening, true);
+    await speak(opening);
+    listen();
+  }, [agent, listen, speak, upsert]);
+
+  // ------------------------------------------------------------------ lifecycle
+  const start = isLive ? startLive : startBrowser;
+
+  useEffect(() => {
+    start();
+    return () => {
+      liveRef.current?.stop();
+      activeRef.current = false;
+      try {
+        recognitionRef.current?.abort();
+      } catch {
+        /* noop */
+      }
+      window.speechSynthesis?.cancel();
+    };
+    // Run once per opened modal.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const hangUp = () => {
+    liveRef.current?.stop();
+    activeRef.current = false;
+    try {
+      recognitionRef.current?.abort();
+    } catch {
+      /* noop */
+    }
+    window.speechSynthesis?.cancel();
+    setStatus('ended');
+  };
+
+  const toggleMute = () => {
+    const next = !muted;
+    mutedRef.current = next;
+    setMuted(next);
+    if (isLive) liveRef.current?.setMuted(next);
+    else if (next) {
+      try {
+        recognitionRef.current?.abort();
+      } catch {
+        /* noop */
+      }
+    } else setTimeout(listen, 0);
+  };
+
+  const sendTyped = () => {
+    const text = input.trim();
+    if (!text) return;
+    setInput('');
+    if (isLive) liveRef.current?.sendText(text);
+    else {
+      upsert('user', text, true);
+      window.speechSynthesis?.cancel();
+      respond(text);
     }
   };
 
-  // Mock Voice Recognition for the demo if API not available
-  const toggleListening = () => {
-    if (isListening) {
-      setIsListening(false);
-      return;
-    }
-
-    if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
-      alert("AUDIO_INPUT_MODULE_MISSING");
-      return;
-    }
-
-    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    const recognition = new SpeechRecognition();
-    recognition.continuous = false;
-    recognition.interimResults = false;
-    recognition.lang = 'en-US';
-
-    recognition.onstart = () => {
-      setIsListening(true);
-      setStatus('RECEIVING_AUDIO...');
-    };
-
-    recognition.onresult = (event: any) => {
-      const transcript = event.results[0][0].transcript;
-      setInputText(transcript);
-      setIsListening(false);
-      // Optional: Auto-send after voice
-      // handleSendMessage(); 
-    };
-
-    recognition.onerror = (event: any) => {
-      console.error(event.error);
-      setIsListening(false);
-      setStatus('CONNECTED');
-    };
-
-    recognition.onend = () => {
-      setIsListening(false);
-      setStatus('CONNECTED');
-    };
-
-    recognition.start();
-  };
+  const inCall = status !== 'ended' && status !== 'error';
+  const orbScale = status === 'speaking' ? 1.08 : 1 + micLevel * 0.25;
 
   return (
-    <div className="fixed inset-0 bg-stone-900/90 flex items-center justify-center z-50 p-4 font-mono backdrop-blur-sm">
-      <div className="bg-black border-4 border-white w-full max-w-lg overflow-hidden shadow-[16px_16px_0px_0px_rgba(0,0,0,1)] flex flex-col max-h-[80vh]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-950/40 backdrop-blur-sm p-4" onClick={onClose}>
+      <div
+        className="vo-card w-full max-w-lg flex flex-col max-h-[85vh] overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Header */}
-        <div className="bg-white p-3 flex items-center justify-between text-black border-b-4 border-black">
-          <div className="flex items-center">
-            <div className={`w-3 h-3 border-2 border-black mr-3 ${isSpeaking ? 'bg-green-500 animate-pulse' : 'bg-black'}`}></div>
-            <div>
-              <h3 className="font-bold uppercase tracking-widest">{agent.name}_LINK</h3>
-              <p className="text-xs font-bold font-mono uppercase bg-black text-white inline px-1 mt-1">{status}</p>
+        <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--vo-line)]">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="h-9 w-9 rounded-full bg-neutral-900 text-white flex items-center justify-center text-sm font-medium shrink-0">
+              {agent.name.slice(0, 1).toUpperCase()}
+            </div>
+            <div className="min-w-0">
+              <p className="font-medium text-[15px] truncate">{agent.name}</p>
+              <p className="text-xs text-[var(--vo-muted)] flex items-center gap-1.5">
+                <span
+                  className={`inline-block h-1.5 w-1.5 rounded-full ${
+                    status === 'speaking' ? 'bg-[var(--vo-accent)] animate-pulse' : status === 'listening' ? 'bg-emerald-500' : status === 'error' ? 'bg-red-500' : 'bg-neutral-300'
+                  }`}
+                />
+                {STATUS_LABEL[status]}
+                <span className="text-neutral-300">·</span>
+                {isLive ? `Gemini Live · ${settings.voice}` : 'Browser voice'}
+              </p>
             </div>
           </div>
-          <button onClick={onClose} className="text-black hover:bg-black hover:text-white border-2 border-transparent hover:border-black transition-colors p-1">
-            <X className="h-6 w-6" />
+          <button onClick={onClose} className="vo-icon-btn" aria-label="Close">
+            <X className="h-4 w-4" />
           </button>
         </div>
 
-        {/* Chat Area */}
-        <div className="flex-1 overflow-y-auto p-4 bg-black space-y-4 font-mono">
-          {messages.map((msg, idx) => (
-            <div 
-              key={idx} 
-              className={`flex flex-col ${msg.role === 'user' ? 'items-end' : 'items-start'}`}
+        {/* Orb */}
+        <div className="flex flex-col items-center justify-center pt-6 pb-4">
+          <div className="relative h-24 w-24 flex items-center justify-center">
+            <div
+              className="absolute inset-0 rounded-full bg-gradient-to-b from-[#5b93ff] to-[#3a71f2] opacity-15 transition-transform duration-150"
+              style={{ transform: `scale(${orbScale * 1.25})` }}
+            />
+            <div
+              className="h-16 w-16 rounded-full bg-gradient-to-b from-[#5b93ff] to-[#3a71f2] shadow-[inset_0_1px_0_rgba(255,255,255,.35),0_8px_24px_-8px_rgba(58,113,242,.6)] transition-transform duration-150 flex items-center justify-center"
+              style={{ transform: `scale(${orbScale})` }}
             >
-              <span className="text-[10px] text-stone-500 mb-1 uppercase">{msg.role === 'user' ? 'YOU' : 'UNIT'}</span>
-              <div 
-                className={`max-w-[85%] p-3 text-sm border-2 ${
-                  msg.role === 'user' 
-                    ? 'bg-stone-800 text-white border-white rounded-none' 
-                    : 'bg-green-900/30 text-green-400 border-green-600 rounded-none shadow-[4px_4px_0px_0px_rgba(0,100,0,0.5)]'
-                }`}
+              {status === 'connecting' ? <Loader2 className="h-5 w-5 text-white animate-spin" /> : <Mic className="h-5 w-5 text-white" />}
+            </div>
+          </div>
+          {!isLive && (
+            <Link to="/app/settings" onClick={onClose} className="mt-4 inline-flex items-center gap-1.5 text-xs text-[var(--vo-muted)] hover:text-neutral-900">
+              <Sparkles className="h-3.5 w-3.5 text-[var(--vo-orange)]" />
+              Add a Gemini key for realtime, natural voice
+            </Link>
+          )}
+        </div>
+
+        {/* Transcript */}
+        <div className="flex-1 overflow-y-auto px-5 pb-4 space-y-3 min-h-[160px]">
+          {error && (
+            <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700 flex items-start gap-2">
+              <KeyRound className="h-4 w-4 mt-0.5 shrink-0" />
+              <div>
+                {error}{' '}
+                <Link to="/app/settings" onClick={onClose} className="underline underline-offset-2">
+                  Open settings
+                </Link>
+              </div>
+            </div>
+          )}
+          {lines.map((l, i) => (
+            <div key={i} className={`flex ${l.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+              <div
+                className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-[14px] leading-relaxed ${
+                  l.role === 'user'
+                    ? 'bg-neutral-900 text-white rounded-br-md'
+                    : 'bg-[var(--vo-surface-2)] text-neutral-900 rounded-bl-md'
+                } ${l.final ? '' : 'opacity-70'}`}
               >
-                {msg.role === 'agent' && <span className="mr-2">{'>'}</span>}
-                {msg.text}
+                {l.text}
               </div>
             </div>
           ))}
-          <div ref={messagesEndRef} />
+          <div ref={endRef} />
         </div>
 
         {/* Controls */}
-        <div className="p-4 bg-stone-900 border-t-4 border-white">
-          <div className="flex items-center space-x-3">
-            <button 
-              onClick={toggleListening}
-              className={`p-3 border-2 border-white transition-colors ${
-                isListening 
-                  ? 'bg-red-600 text-white animate-pulse' 
-                  : 'bg-black text-white hover:bg-white hover:text-black'
-              }`}
-            >
-              {isListening ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
-            </button>
-            <div className="flex-1 relative">
-              <input
-                type="text"
-                value={inputText}
-                onChange={(e) => setInputText(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handleSendMessage()}
-                placeholder="INPUT_COMMAND..."
-                className="w-full pl-4 pr-12 py-3 bg-black border-2 border-white text-green-400 placeholder-stone-600 focus:outline-none focus:shadow-[4px_4px_0px_0px_rgba(255,255,255,1)] transition-shadow font-mono"
-              />
-              <button 
-                onClick={handleSendMessage}
-                className="absolute right-2 top-1/2 transform -translate-y-1/2 p-1 text-white hover:text-green-400"
-              >
-                <Terminal className="h-5 w-5" />
+        <div className="border-t border-[var(--vo-line)] p-3 flex items-center gap-2">
+          {inCall ? (
+            <>
+              <button onClick={toggleMute} className={`vo-icon-btn h-10 w-10 ${muted ? 'bg-red-50 text-red-600 border-red-200' : ''}`} aria-label={muted ? 'Unmute' : 'Mute'}>
+                {muted ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
               </button>
-            </div>
-          </div>
-          <p className="text-center text-[10px] text-stone-500 mt-3 uppercase tracking-widest">
-            SECURE LINE ESTABLISHED // ENCRYPTION: ACTIVE
-          </p>
+              <div className="flex-1 relative">
+                <input
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && sendTyped()}
+                  placeholder="Talk, or type a message…"
+                  className="vo-input pr-10"
+                />
+                <button onClick={sendTyped} className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-neutral-400 hover:text-neutral-900" aria-label="Send">
+                  <Send className="h-4 w-4" />
+                </button>
+              </div>
+              <button onClick={hangUp} className="h-10 px-4 rounded-[10px] bg-red-500 hover:bg-red-600 text-white text-sm font-medium inline-flex items-center gap-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,.25)]">
+                <PhoneOff className="h-4 w-4" /> End
+              </button>
+            </>
+          ) : (
+            <>
+              <button onClick={onClose} className="vo-btn-secondary flex-1">Close</button>
+              <button onClick={() => start()} className="vo-btn-primary flex-1">Call again</button>
+            </>
+          )}
         </div>
       </div>
     </div>

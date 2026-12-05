@@ -17,7 +17,25 @@ export interface APIKeys {
   // Minimax
   minimaxApiKey?: string;
   useOwnMinimax: boolean;
+
+  // Voice (test calls in the browser)
+  voiceEngine?: VoiceEngine;
+  geminiLiveModel?: string;
+  geminiVoice?: string;
 }
+
+export type VoiceEngine = 'gemini-live' | 'browser';
+
+export const GEMINI_LIVE_MODELS = [
+  { id: 'gemini-4-live', label: 'Gemini 4 Live (recommended)' },
+  { id: 'gemini-3.8-live', label: 'Gemini 3.8 Live (stable)' },
+  { id: 'gemini-2.5-flash-native-audio-preview-12-2025', label: 'Gemini 2.5 Flash Native Audio' },
+];
+
+export const GEMINI_VOICES = ['Puck', 'Charon', 'Kore', 'Fenrir', 'Aoede', 'Leda', 'Orus', 'Zephyr'];
+
+export const DEFAULT_LIVE_MODEL = GEMINI_LIVE_MODELS[0].id;
+export const DEFAULT_VOICE = 'Puck';
 
 const API_KEYS_STORAGE_KEY = 'voice-agent-api-keys';
 
@@ -95,6 +113,19 @@ export class APIKeyService {
     return PLATFORM_KEYS.minimax;
   }
 
+  // Voice settings for in-browser test calls
+  static getVoiceSettings(): { engine: VoiceEngine; model: string; voice: string; geminiKey: string } {
+    const keys = this.loadAPIKeys();
+    const geminiKey = this.getGeminiKey();
+    const engine: VoiceEngine = keys.voiceEngine || (geminiKey ? 'gemini-live' : 'browser');
+    return {
+      engine: engine === 'gemini-live' && !geminiKey ? 'browser' : engine,
+      model: keys.geminiLiveModel || DEFAULT_LIVE_MODEL,
+      voice: keys.geminiVoice || DEFAULT_VOICE,
+      geminiKey,
+    };
+  }
+
   // Check if platform has keys configured
   static hasPlatformKeys(): { [key: string]: boolean } {
     return {
@@ -118,7 +149,7 @@ export class APIKeyService {
 
     switch (service) {
       case 'gemini':
-        return key.startsWith('AIzaSy') && key.length > 30;
+        return key.startsWith('AIza') && key.length > 30;
       case 'groq':
         return key.startsWith('gsk_') && key.length > 50;
       case 'deepgram':

@@ -1,0 +1,378 @@
+/* =========================================================================
+   Voice.os design system
+   Calm, off-white surfaces, hairline borders, soft radii, Geist type,
+   blue gradient primary buttons, orange as a sparing highlight.
+   ========================================================================= */
+
+:root {
+  --vo-bg: #fafafa;
+  --vo-surface: #fcfcfb;
+  --vo-surface-2: #f4f4f3;
+  --vo-line: rgba(0, 0, 0, 0.08);
+  --vo-line-strong: rgba(0, 0, 0, 0.14);
+  --vo-fg: #171717;
+  --vo-muted: #6b6b70;
+  --vo-faint: #a1a1a8;
+  --vo-accent: #3a71f2;
+  --vo-accent-from: #5b93ff;
+  --vo-accent-to: #3a71f2;
+  --vo-accent-rim: #2f5fd8;
+  --vo-orange: #f07a1a;
+  --vo-radius: 10px;
+  --vo-radius-lg: 16px;
+  --vo-sans: 'Geist', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --vo-mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --vo-shadow-sm: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
+  --vo-shadow: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px -12px rgba(0, 0, 0, 0.12);
+}
+
+html,
+body {
+  background: var(--vo-bg);
+  color: var(--vo-fg);
+  font-family: var(--vo-sans);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: rgba(58, 113, 242, 0.18);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.12);
+  border-radius: 999px;
+  border: 3px solid transparent;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(0, 0, 0, 0.22);
+}
+
+/* ---------------------------------------------------------------- primitives */
+
+.vo-card {
+  background: var(--vo-surface);
+  border-radius: var(--vo-radius-lg);
+  box-shadow: var(--vo-shadow);
+}
+
+.vo-panel {
+  background: #fff;
+  border-radius: var(--vo-radius-lg);
+  box-shadow: var(--vo-shadow-sm);
+}
+
+.vo-h1 {
+  font-size: 28px;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+  font-weight: 500;
+}
+.vo-sub {
+  color: var(--vo-muted);
+  font-size: 14px;
+  margin-top: 4px;
+}
+
+.vo-btn-primary,
+.vo-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 16px;
+  border-radius: var(--vo-radius);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: transform 0.12s ease, filter 0.12s ease, background 0.12s ease, box-shadow 0.12s ease;
+  cursor: pointer;
+}
+.vo-btn-primary {
+  color: #fff;
+  background: linear-gradient(180deg, var(--vo-accent-from), var(--vo-accent-to));
+  border: 1px solid var(--vo-accent-rim);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), inset 0 -1px 0 rgba(0, 0, 0, 0.1), 0 1px 2px rgba(0, 0, 0, 0.3),
+    0 4px 12px -4px rgba(0, 0, 0, 0.35);
+}
+.vo-btn-primary:hover {
+  filter: brightness(1.05);
+}
+.vo-btn-primary:active,
+.vo-btn-secondary:active {
+  transform: translateY(1px);
+}
+.vo-btn-primary:disabled,
+.vo-btn-secondary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.vo-btn-secondary {
+  color: var(--vo-fg);
+  background: linear-gradient(180deg, #fff, #f7f7f6);
+  border: 1px solid var(--vo-line-strong);
+  box-shadow: inset 0 1px 0 #fff, 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+.vo-btn-secondary:hover {
+  background: #fff;
+}
+.vo-btn-lg {
+  height: 44px;
+  padding: 0 20px;
+  font-size: 14px;
+}
+
+.vo-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  width: 32px;
+  border-radius: 9px;
+  color: var(--vo-muted);
+  border: 1px solid transparent;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.vo-icon-btn:hover {
+  background: rgba(0, 0, 0, 0.05);
+  color: var(--vo-fg);
+}
+
+.vo-icon-tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  width: 32px;
+  border-radius: 9px;
+  background: #fff;
+  box-shadow: var(--vo-shadow-sm);
+  color: var(--vo-fg);
+  flex-shrink: 0;
+}
+
+.vo-input {
+  width: 100%;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: var(--vo-radius);
+  background: #fff;
+  border: 1px solid var(--vo-line-strong);
+  font-size: 14px;
+  color: var(--vo-fg);
+  outline: none;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+.vo-input::placeholder {
+  color: var(--vo-faint);
+}
+.vo-input:focus {
+  border-color: var(--vo-accent);
+  box-shadow: 0 0 0 4px rgba(58, 113, 242, 0.12);
+}
+select.vo-input {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236b6b70' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  padding-right: 32px;
+}
+
+.vo-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px 4px 4px;
+  border-radius: 999px;
+  background: var(--vo-surface);
+  box-shadow: var(--vo-shadow-sm);
+  font-size: 13px;
+}
+
+.vo-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  background: var(--vo-surface-2);
+  color: var(--vo-muted);
+}
+
+/* Dot-grid texture, like a faint ASCII field behind hero sections. */
+.vo-dots {
+  background-image: radial-gradient(rgba(0, 0, 0, 0.13) 1px, transparent 1px);
+  background-size: 14px 14px;
+  -webkit-mask-image: radial-gradient(ellipse at center, transparent 30%, #000 75%);
+  mask-image: radial-gradient(ellipse at center, transparent 30%, #000 75%);
+}
+
+/* Dashed underline used to emphasise words in body copy. */
+.vo-dashed {
+  color: var(--vo-fg);
+  text-decoration: underline dashed rgba(0, 0, 0, 0.35);
+  text-underline-offset: 4px;
+}
+
+@keyframes vo-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.vo-fade-up {
+  animation: vo-fade-up 0.5s ease both;
+}
+
+/* =========================================================================
+   Compatibility layer: the older screens were built with heavy black
+   borders, hard offset shadows and uppercase mono text. These rules soften
+   those utility classes so every page matches the new look.
+   ========================================================================= */
+
+.font-mono {
+  font-family: var(--vo-sans) !important;
+}
+code,
+pre,
+kbd,
+.vo-mono {
+  font-family: var(--vo-mono) !important;
+}
+
+.font-black {
+  font-weight: 600 !important;
+}
+.font-bold {
+  font-weight: 500 !important;
+}
+.uppercase {
+  text-transform: none !important;
+}
+.tracking-widest,
+.tracking-wider,
+.tracking-wide {
+  letter-spacing: 0 !important;
+}
+.tracking-tighter,
+.tracking-tight {
+  letter-spacing: -0.02em !important;
+}
+
+/* Hard offset "brutalist" shadows → soft elevation. */
+[class*='shadow-['] {
+  box-shadow: var(--vo-shadow-sm) !important;
+}
+
+/* Heavy borders → hairlines. */
+.border-2,
+.border-4,
+.border-\[3px\] {
+  border-width: 1px !important;
+}
+.border-b-2,
+.border-b-4 {
+  border-bottom-width: 1px !important;
+}
+.border-t-2,
+.border-t-4 {
+  border-top-width: 1px !important;
+}
+.border-l-2,
+.border-l-4 {
+  border-left-width: 1px !important;
+}
+.border-r-2,
+.border-r-4 {
+  border-right-width: 1px !important;
+}
+.border-black,
+.border-stone-900 {
+  border-color: var(--vo-line-strong) !important;
+}
+.border-stone-300,
+.border-stone-200 {
+  border-color: var(--vo-line) !important;
+}
+
+/* Square corners → soft corners on boxed elements. */
+.rounded-none {
+  border-radius: var(--vo-radius) !important;
+}
+.border-2:not([class*='rounded']),
+.border-4:not([class*='rounded']) {
+  border-radius: 12px;
+}
+
+/* Neutral backgrounds. */
+.bg-stone-100,
+.bg-stone-50 {
+  background-color: var(--vo-bg) !important;
+}
+.bg-white {
+  background-color: #fff;
+}
+
+/* Orange brand accent → blue primary; orange stays as a tint. */
+.bg-orange-600,
+.bg-orange-500 {
+  background: linear-gradient(180deg, var(--vo-accent-from), var(--vo-accent-to)) !important;
+  color: #fff;
+}
+.hover\:bg-orange-600:hover,
+.hover\:bg-orange-700:hover {
+  background: var(--vo-accent) !important;
+}
+.text-orange-600,
+.text-orange-500 {
+  color: var(--vo-accent) !important;
+}
+.bg-orange-100,
+.bg-orange-200,
+.bg-orange-50 {
+  background-color: rgba(58, 113, 242, 0.08) !important;
+}
+.border-orange-600,
+.border-orange-500 {
+  border-color: rgba(58, 113, 242, 0.45) !important;
+}
+
+/* Solid black buttons → near-black with an inner highlight. */
+button.bg-black,
+a.bg-black {
+  background: #171717 !important;
+  border-color: #171717 !important;
+  border-radius: var(--vo-radius) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 1px 2px rgba(0, 0, 0, 0.2) !important;
+}
+
+/* Inputs from older forms. */
+input:not([type='checkbox']):not([type='radio']):not([type='range']):not(.vo-input),
+textarea:not(.vo-input),
+select:not(.vo-input) {
+  border-radius: var(--vo-radius);
+}
+input:not(.vo-input):focus,
+textarea:not(.vo-input):focus,
+select:not(.vo-input):focus {
+  outline: none;
+  border-color: var(--vo-accent) !important;
+  box-shadow: 0 0 0 4px rgba(58, 113, 242, 0.12) !important;
+}

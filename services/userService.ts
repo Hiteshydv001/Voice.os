@@ -159,8 +159,8 @@ export const initiateStripeCheckout = async (priceId: string) => {
     lineItems: [{ price: priceId, quantity: 1 }],
     mode: 'payment',
     // Construct absolute URL for redirection
-    successUrl: `${window.location.origin}/#/payment-success?session_id={CHECKOUT_SESSION_ID}&price_id=${priceId}`,
-    cancelUrl: `${window.location.origin}/#/app/dashboard`,
+    successUrl: `${window.location.origin}/payment-success?session_id={CHECKOUT_SESSION_ID}&price_id=${priceId}`,
+    cancelUrl: `${window.location.origin}/app/dashboard`,
   });
 
   if (error) {

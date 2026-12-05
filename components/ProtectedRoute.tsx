@@ -8,11 +8,8 @@ export const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ childr
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-stone-100 flex items-center justify-center">
-        <div className="text-center">
-             <Loader2 className="h-12 w-12 animate-spin text-black mx-auto mb-4" />
-             <p className="font-mono font-bold uppercase">Verifying Clearance...</p>
-        </div>
+      <div className="min-h-screen bg-[var(--vo-bg)] flex items-center justify-center">
+        <Loader2 className="h-5 w-5 animate-spin text-neutral-400" />
       </div>
     );
   }

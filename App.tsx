@@ -18,6 +18,7 @@ import SubscriptionModal from './components/SubscriptionModal';
 import PaymentSuccess from './components/PaymentSuccess';
 import VoiceCloning from './components/VoiceCloning';
 import DemoSchedule from './components/DemoSchedule';
+import Settings from './components/Settings';
 import { storage } from './services/storageService';
 import { makeOutboundCall } from './services/twilioService';
 import { deductCredits } from './services/userService';
@@ -68,73 +69,6 @@ const AppContent: React.FC = () => {
         setCampaigns(campaignsData);
         setLogs(logsData);
 
-        // Attempt to listen for server-side call notifications (recording events)
-        try {
-          const backendUrl = import.meta.env.VITE_BACKEND_URL || `${window.location.protocol}//${window.location.host}`;
-          const wsProtocol = backendUrl.startsWith('https') ? 'wss' : 'ws';
-          // derive host from BACKEND_URL if present
-          const backendHost = backendUrl.replace(/^https?:\/\//, '');
-          const wsUrl = `${wsProtocol}://${backendHost}/logs`;
-
-          const connectLogsWebSocket = () => {
-            try {
-              const logsWs = new WebSocket(wsUrl);
-              console.log('Creating logs websocket to', wsUrl);
-              logsWs.onopen = () => console.log('Connected to server logs websocket:', wsUrl);
-              logsWs.onmessage = async (evt) => {
-                try {
-                  const data = JSON.parse(evt.data);
-                  console.log('Received logs websocket event:', data);
-                  if (data.type === 'call.recording') {
-                    const userId = (data.agentConfig && data.agentConfig.userId) || currentUser.uid;
-                    const callRecord = {
-                      id: `call_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-                      userId,
-                      callSid: data.callSid,
-                      agentId: data.agentConfig?.id || null,
-                      agentName: data.agentConfig?.name || 'Unknown',
-                      leadPhone: 'Unknown',
-                      callType: 'Manual',
-                      campaignId: null,
-                      campaignName: null,
-                      status: 'Completed',
-                      duration: Number(data.duration) || 0,
-                      timestamp: new Date().toISOString(),
-                      startTime: new Date().toISOString(),
-                      endTime: new Date().toISOString(),
-                      script: data.agentConfig?.agentScript || {},
-                      aiModel: 'realtime',
-                      sentiment: 'Neutral',
-                      outcome: 'Recording available',
-                      notes: `Recording saved: ${data.recordingSid}`,
-                      recordingUrl: data.recordingUrl
-                    };
-
-                    await import('./services/storageService').then(m => m.storage.saveCallHistory(userId, callRecord as any));
-                    // Refresh call history if currently on that page
-                    setLogs(prev => [...prev, { id: Date.now(), action: 'Call Recorded', timestamp: new Date().toISOString(), details: `Call ${data.callSid} recorded` } as any]);
-                  }
-                } catch (err) {
-                  console.error('Error handling logs websocket message:', err);
-                }
-              };
-
-              logsWs.onclose = () => {
-                console.log('Server logs websocket closed, will attempt reconnect in 3s');
-                setTimeout(connectLogsWebSocket, 3000);
-              };
-
-            } catch (err) {
-              console.warn('Failed to connect to server logs websocket:', err);
-              setTimeout(connectLogsWebSocket, 3000);
-            }
-          };
-
-          connectLogsWebSocket();
-        } catch (err) {
-          console.warn('Failed to setup server logs websocket:', err);
-        }
-
       } else {
         // Clear data if no user (e.g. logout)
         console.log('No user, clearing data');
@@ -145,6 +79,71 @@ const AppContent: React.FC = () => {
       }
     };
     loadData();
+  }, [currentUser]);
+
+  // Listen for server-side call events (recordings). One socket per signed-in user,
+  // with backoff, closed on logout/unmount so connections never pile up.
+  useEffect(() => {
+    if (!currentUser) return;
+    const backendUrl = import.meta.env.VITE_BACKEND_URL;
+    if (!backendUrl) return; // no backend configured: nothing to listen to
+    const wsUrl = `${backendUrl.startsWith('https') ? 'wss' : 'ws'}://${backendUrl.replace(/^https?:\/\//, '').replace(/\/$/, '')}/logs`;
+
+    let ws: WebSocket | null = null;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let attempts = 0;
+    let disposed = false;
+
+    const connect = () => {
+      if (disposed) return;
+      ws = new WebSocket(wsUrl);
+      ws.onopen = () => { attempts = 0; };
+      ws.onmessage = async (evt) => {
+        try {
+          const data = JSON.parse(evt.data);
+          if (data.type !== 'call.recording') return;
+          const userId = data.agentConfig?.userId || currentUser.uid;
+          const now = new Date().toISOString();
+          await storage.saveCallHistory(userId, {
+            id: `call_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`,
+            userId,
+            callSid: data.callSid,
+            agentId: data.agentConfig?.id || null,
+            agentName: data.agentConfig?.name || 'Unknown',
+            leadPhone: 'Unknown',
+            callType: 'Manual',
+            campaignId: null,
+            campaignName: null,
+            status: 'Completed',
+            duration: Number(data.duration) || 0,
+            timestamp: now,
+            startTime: now,
+            endTime: now,
+            script: data.agentConfig?.agentScript || {},
+            aiModel: 'realtime',
+            sentiment: 'Neutral',
+            outcome: 'Recording available',
+            notes: `Recording saved: ${data.recordingSid}`,
+            recordingUrl: data.recordingUrl,
+          } as any);
+          setLogs(prev => [...prev, { id: Date.now(), action: 'Call Recorded', timestamp: now, details: `Call ${data.callSid} recorded` } as any]);
+        } catch (err) {
+          console.error('Error handling logs websocket message:', err);
+        }
+      };
+      ws.onclose = () => {
+        if (disposed) return;
+        attempts += 1;
+        retry = setTimeout(connect, Math.min(30000, 1000 * 2 ** Math.min(attempts, 5)));
+      };
+    };
+    connect();
+
+    return () => {
+      disposed = true;
+      if (retry) clearTimeout(retry);
+      ws?.close();
+    };
   }, [currentUser]);
 
   const handleSaveAgent = (agent: Agent) => {
@@ -506,61 +505,62 @@ const AppContent: React.FC = () => {
           <Route 
             path="agents" 
             element={
-              <div className="space-y-8 font-mono">
+              <div className="space-y-8">
                 {simulatingAgent && (
-                  <CallSimulator 
-                    agent={simulatingAgent} 
-                    onClose={() => setSimulatingAgent(null)} 
+                  <CallSimulator
+                    agent={simulatingAgent}
+                    onClose={() => setSimulatingAgent(null)}
                   />
                 )}
-                <AgentBuilder 
-                  onSave={handleSaveAgent} 
+                <AgentBuilder
+                  onSave={handleSaveAgent}
                   initialAgent={editingAgent}
                   onCancel={() => setEditingAgent(null)}
                 />
-                <div className="border-t-4 border-black pt-8">
-                  <h2 className="text-2xl font-black text-black uppercase mb-6 flex items-center">
-                    <Bot className="h-6 w-6 mr-3" />
-                    Available Units
-                  </h2>
+                <div>
+                  <div className="flex items-end justify-between mb-4">
+                    <div>
+                      <h2 className="text-lg font-medium tracking-tight">Your agents</h2>
+                      <p className="text-sm text-[var(--vo-muted)]">Test a call in the browser before you put an agent on a campaign.</p>
+                    </div>
+                    <span className="vo-badge">{agents.length}</span>
+                  </div>
                   {agents.length === 0 ? (
-                    <p className="text-stone-500 italic border-2 border-dashed border-black p-8 text-center bg-stone-100">
-                        NO UNITS DETECTED. INITIALIZE NEW AGENT ABOVE.
-                    </p>
+                    <div className="vo-panel border border-dashed border-[var(--vo-line-strong)] p-10 text-center">
+                      <Bot className="h-5 w-5 mx-auto text-[var(--vo-faint)] mb-2" />
+                      <p className="text-sm text-[var(--vo-muted)]">No agents yet. Create your first one above.</p>
+                    </div>
                   ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                         {agents.map(agent => (
-                        <div key={agent.id} className={`bg-white p-6 border-2 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] transition-all flex flex-col h-full ${editingAgent?.id === agent.id ? 'ring-4 ring-orange-500 ring-opacity-50' : 'hover:translate-x-[-2px] hover:translate-y-[-2px] hover:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)]'}`}>
-                            <div className="flex justify-between items-start mb-4 border-b-2 border-black pb-2">
-                            <h3 className="font-bold text-black uppercase tracking-wider">{agent.name}</h3>
-                            <span className="px-2 py-0.5 bg-black text-white text-[10px] font-bold uppercase">{agent.tone}</span>
+                        <div key={agent.id} className={`vo-panel p-5 flex flex-col h-full ${editingAgent?.id === agent.id ? 'ring-2 ring-[var(--vo-accent)]' : ''}`}>
+                            <div className="flex items-center gap-3 mb-3">
+                              <div className="h-9 w-9 rounded-full bg-neutral-900 text-white flex items-center justify-center text-sm font-medium shrink-0">
+                                {agent.name.slice(0, 1).toUpperCase()}
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <h3 className="font-medium truncate">{agent.name}</h3>
+                                <p className="text-xs text-[var(--vo-muted)] truncate">{agent.goal}</p>
+                              </div>
+                              <span className="vo-badge">{agent.tone}</span>
                             </div>
-                            <p className="text-xs text-stone-600 mb-4 line-clamp-2 flex-1 font-mono uppercase">{agent.productDescription}</p>
-                            <div className="text-[10px] font-mono bg-stone-100 p-2 border border-stone-300 text-stone-600 mb-4">
-                            "{agent.script.opening.substring(0, 60)}..."
+                            <p className="text-sm text-[var(--vo-muted)] mb-4 line-clamp-2 flex-1">{agent.productDescription}</p>
+                            <div className="text-[13px] bg-[var(--vo-surface-2)] rounded-lg px-3 py-2 text-neutral-700 mb-4 line-clamp-2">
+                              &ldquo;{agent.script.opening}&rdquo;
                             </div>
-                            <div className="flex gap-3">
-                            <button 
+                            <div className="flex gap-2">
+                              <button
                                 onClick={() => {
                                   setEditingAgent(agent);
                                   window.scrollTo({ top: 0, behavior: 'smooth' });
                                 }}
-                                className="flex-1 text-xs font-bold text-black bg-white border-2 border-black hover:bg-stone-100 py-3 uppercase transition-colors"
-                            >
-                                <div className="flex items-center justify-center">
-                                    <Edit className="h-3 w-3 mr-2" />
-                                    Config
-                                </div>
-                            </button>
-                            <button 
-                                onClick={() => setSimulatingAgent(agent)}
-                                className="flex-1 text-xs font-bold text-white bg-black border-2 border-black hover:bg-stone-800 py-3 uppercase transition-colors shadow-[2px_2px_0px_0px_rgba(100,100,100,1)] active:shadow-none active:translate-x-[2px] active:translate-y-[2px]"
-                            >
-                                <div className="flex items-center justify-center">
-                                    <Phone className="h-3 w-3 mr-2" />
-                                    Test
-                                </div>
-                            </button>
+                                className="vo-btn-secondary flex-1"
+                              >
+                                <Edit className="h-3.5 w-3.5" /> Edit
+                              </button>
+                              <button onClick={() => setSimulatingAgent(agent)} className="vo-btn-primary flex-1">
+                                <Phone className="h-3.5 w-3.5" /> Test call
+                              </button>
                             </div>
                         </div>
                         ))}
@@ -598,6 +598,7 @@ const AppContent: React.FC = () => {
             path="visual-builder" 
             element={<AgentBuilderPage />} 
           />
+          <Route path="settings" element={<Settings />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

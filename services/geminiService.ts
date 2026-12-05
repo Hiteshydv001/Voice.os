@@ -1,6 +1,40 @@
 import { Agent, ChatMessage } from "../types";
+import { APIKeyService } from "./apiKeyService";
 
 const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:8081';
+const TEXT_MODEL = 'gemini-flash-latest';
+
+/**
+ * Generate text with Gemini. Uses the user's own key (Settings → API keys) directly
+ * from the browser when one is saved; otherwise goes through the backend proxy.
+ * Returns the raw generateContent response JSON either way.
+ */
+async function generateContent(prompt: string): Promise<any> {
+  const ownKey = APIKeyService.loadAPIKeys().useOwnGemini ? APIKeyService.getGeminiKey() : '';
+  if (ownKey) {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${TEXT_MODEL}:generateContent`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': ownKey },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0.7, maxOutputTokens: 2048 },
+        }),
+      }
+    );
+    if (!res.ok) throw new Error(`Gemini API error: ${res.status}`);
+    return res.json();
+  }
+
+  const response = await fetch(`${BACKEND_URL}/api/gemini/generate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': 'true' },
+    body: JSON.stringify({ prompt }),
+  });
+  if (!response.ok) throw new Error(`Backend API error: ${response.status}`);
+  return response.json();
+}
 
 export const generateAgentScript = async (
   name: string,
@@ -26,17 +60,7 @@ export const generateAgentScript = async (
   `;
 
   try {
-    const response = await fetch(`${BACKEND_URL}/api/gemini/generate`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': 'true' },
-      body: JSON.stringify({ prompt }),
-    });
-
-    if (!response.ok) {
-      throw new Error(`Backend API error: ${response.status}`);
-    }
-
-    const data = await response.json();
+    const data = await generateContent(prompt);
     let text = data.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
     
     // Strip markdown code blocks if present
@@ -85,39 +109,8 @@ export const chatWithAgent = async (
   const fullPrompt = `${systemPrompt}\n\nConversation History:\n${conversationContext}\nCustomer: ${userMessage}\nAgent:`;
 
   try {
-    const response = await fetch(`${BACKEND_URL}/api/gemini/generate`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': 'true' },
-      body: JSON.stringify({ prompt: fullPrompt }),
-    });
-
-    if (!response.ok) {
-      throw new Error(`Backend API error: ${response.status}`);
-    }
-
-    const data = await response.json();
+    const data = await generateContent(fullPrompt);
     let text = data.candidates?.[0]?.content?.parts?.[0]?.text || "I didn't quite catch that, could you repeat?";
-
-    // Ensure the agent's name is used consistently - replace any stray "James" with the agent name
-    try {
-      const safeName = agent.name || 'Unit';
-      const before = text;
-
-      // Replace explicit 'James' leftover
-      text = text.replace(/\bJames\b/gi, safeName);
-
-      // Replace a variety of generic agent-name phrases with the correct name
-      text = text.replace(/\b(Voice Rep|Voice Representative|Sales Rep|Sales Representative|Senior Sales Rep|Voice\.OS Rep|Voice OS Rep)\b/gi, safeName);
-
-      // If the opening line was present in the script but contains a different name, replace common greeting patterns
-      text = text.replace(/((?:Hello|Hi|Hey),?\s+(?:this\s+is|I'm|I am)\s+)[A-Za-z0-9_()\-\s]+/gi, `$1${safeName}`);
-
-      if (text !== before) {
-        console.log('Sanitized agent name in LM response. Replaced content to use:', safeName);
-      }
-    } catch (err) {
-      console.warn('Failed to sanitize agent name in response:', err);
-    }
 
     return text;
   } catch (error) {

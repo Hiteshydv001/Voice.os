@@ -266,14 +266,14 @@ const Dashboard: React.FC<DashboardProps> = ({ agents = [], logs = [], onAddLog 
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold uppercase text-black mb-2">Deploy Agent</label>
+                    <label className="block text-xs font-bold uppercase text-black mb-2">Agent</label>
                     <select 
                       className="w-full px-4 py-3 border-2 border-black bg-white focus:outline-none focus:ring-0 focus:shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] transition-shadow font-mono"
                       value={selectedAgentId}
                       onChange={e => setSelectedAgentId(e.target.value)}
                     >
-                      <option value="">-- SELECT UNIT --</option>
-                      {agents.length === 0 && <option disabled>NO UNITS AVAILABLE</option>}
+                      <option value="">Select an agent</option>
+                      {agents.length === 0 && <option disabled>No agents yet</option>}
                       {agents.map(a => (
                         <option key={a.id} value={a.id}>{a.name.toUpperCase()}</option>
                       ))}
@@ -318,8 +318,8 @@ const Dashboard: React.FC<DashboardProps> = ({ agents = [], logs = [], onAddLog 
 
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-black text-black uppercase tracking-tighter">Command Center</h1>
-          <p className="text-stone-600 mt-1 font-mono text-sm">System Status: OPERATIONAL // {new Date().toLocaleDateString()}</p>
+          <h1 className="text-3xl font-black text-black uppercase tracking-tighter">Dashboard</h1>
+          <p className="text-stone-600 mt-1 font-mono text-sm">{new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</p>
         </div>
         <div className="flex items-center gap-4">
           <button 
@@ -331,18 +331,18 @@ const Dashboard: React.FC<DashboardProps> = ({ agents = [], logs = [], onAddLog 
             className="flex items-center bg-black text-white px-6 py-3 border-2 border-black font-bold uppercase hover:bg-white hover:text-black hover:shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] transition-all active:translate-x-[2px] active:translate-y-[2px] active:shadow-none"
           >
             <PhoneOutgoing className="h-4 w-4 mr-2" />
-            Manual Override
+            Quick call
           </button>
           <div className="hidden md:flex items-center bg-white border-2 border-black text-black px-4 py-3 font-bold text-sm shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
             <Activity className="h-4 w-4 mr-2 text-green-600" />
-            ONLINE
+            Online
           </div>
         </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         <StatCard 
-          title="Available Credits" 
+          title="Credits" 
           value={userProfile?.credits || 0} 
           icon={Coins} 
           colorClass="bg-yellow-200"
@@ -356,7 +356,7 @@ const Dashboard: React.FC<DashboardProps> = ({ agents = [], logs = [], onAddLog 
           }
         />
         <StatCard 
-          title="Total Transmissions" 
+          title="Calls made" 
           value={totalCalls} 
           icon={Phone} 
           colorClass="bg-blue-200"
@@ -368,7 +368,7 @@ const Dashboard: React.FC<DashboardProps> = ({ agents = [], logs = [], onAddLog 
           colorClass="bg-green-200"
         />
         <StatCard 
-          title="Deployed Agents" 
+          title="Agents" 
           value={agents.length} 
           icon={Users} 
           colorClass="bg-purple-200"
@@ -378,7 +378,7 @@ const Dashboard: React.FC<DashboardProps> = ({ agents = [], logs = [], onAddLog 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 bg-white p-6 border-2 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
           <div className="flex justify-between items-center mb-6">
-            <h2 className="text-lg font-bold text-black uppercase tracking-wider border-b-2 border-black pb-1">Traffic Analysis</h2>
+            <h2 className="text-lg font-bold text-black uppercase tracking-wider border-b-2 border-black pb-1">Call activity</h2>
           </div>
           <div className="h-80 font-mono text-xs">
             <ResponsiveContainer width="100%" height="100%">
@@ -397,12 +397,12 @@ const Dashboard: React.FC<DashboardProps> = ({ agents = [], logs = [], onAddLog 
         </div>
 
         <div className="bg-white p-6 border-2 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] flex flex-col h-[450px]">
-          <h2 className="text-lg font-bold text-black uppercase tracking-wider border-b-2 border-black pb-1 mb-4">Terminal Log</h2>
+          <h2 className="text-lg font-bold text-black uppercase tracking-wider border-b-2 border-black pb-1 mb-4">Recent activity</h2>
           <div className="space-y-0 flex-1 overflow-y-auto pr-2 bg-stone-100 border-2 border-black p-4 font-mono text-xs">
             {logs.length === 0 ? (
                 <div className="h-full flex flex-col items-center justify-center text-stone-400">
-                    <span className="mb-2">_NO_DATA_</span>
-                    <span>Waiting for input...</span>
+                    <span className="mb-2">Nothing yet</span>
+                    <span>Calls you make show up here.</span>
                 </div>
             ) : (
                 logs.slice().reverse().map((log, _idx) => (

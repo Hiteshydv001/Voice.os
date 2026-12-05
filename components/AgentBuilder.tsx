@@ -127,10 +127,10 @@ const AgentBuilder: React.FC<AgentBuilderProps> = ({ onSave, initialAgent, onCan
       <div className="mb-8 border-b-4 border-black pb-4 flex justify-between items-end">
         <div>
             <h1 className="text-3xl font-black text-black uppercase">
-                {initialAgent ? `Edit Unit: ${initialAgent.name}` : 'Agent Constructor'}
+                {initialAgent ? `Edit ${initialAgent.name}` : 'Create an agent'}
             </h1>
             <p className="text-stone-600 mt-2">
-                {initialAgent ? 'Modify autonomous parameters.' : 'Initialize new autonomous voice entity.'}
+                {initialAgent ? 'Update how this agent talks and what it aims for.' : 'Describe who it is and what it should achieve. We’ll draft the script.'}
             </p>
         </div>
         {initialAgent && onCancel && (
@@ -139,7 +139,7 @@ const AgentBuilder: React.FC<AgentBuilderProps> = ({ onSave, initialAgent, onCan
                 className="flex items-center px-4 py-2 bg-stone-200 hover:bg-stone-300 text-black font-bold uppercase text-xs transition-colors border-2 border-black shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]"
             >
                 <X className="h-4 w-4 mr-2" />
-                Cancel Edit
+                Cancel
             </button>
         )}
       </div>
@@ -155,18 +155,18 @@ const AgentBuilder: React.FC<AgentBuilderProps> = ({ onSave, initialAgent, onCan
             
             <div className="space-y-5">
               <div>
-                <label className="block text-xs font-bold text-black uppercase mb-2">Designation (Name)</label>
+                <label className="block text-xs font-bold text-black uppercase mb-2">Agent name</label>
                 <input
                   type="text"
                   className="w-full px-4 py-3 border-2 border-black bg-stone-50 focus:bg-white focus:outline-none focus:shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] transition-all"
-                  placeholder="e.g. SARAH_V1"
+                  placeholder="e.g. Maya"
                   value={formData.name}
                   onChange={e => setFormData({...formData, name: e.target.value})}
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-black uppercase mb-2">Personality Modulator</label>
+                <label className="block text-xs font-bold text-black uppercase mb-2">Tone</label>
                 <div className="relative">
                     <select
                     className="w-full px-4 py-3 border-2 border-black bg-stone-50 appearance-none focus:bg-white focus:outline-none focus:shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] transition-all rounded-none"
@@ -185,21 +185,21 @@ const AgentBuilder: React.FC<AgentBuilderProps> = ({ onSave, initialAgent, onCan
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-black uppercase mb-2">Product Spec</label>
+                <label className="block text-xs font-bold text-black uppercase mb-2">What are you selling?</label>
                 <textarea
                   className="w-full px-4 py-3 border-2 border-black bg-stone-50 focus:bg-white focus:outline-none focus:shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] transition-all min-h-[100px]"
-                  placeholder="Describe unit function..."
+                  placeholder="Describe the product or service in a sentence or two"
                   value={formData.productDescription}
                   onChange={e => setFormData({...formData, productDescription: e.target.value})}
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-black uppercase mb-2">Primary Objective</label>
+                <label className="block text-xs font-bold text-black uppercase mb-2">Goal of the call</label>
                 <input
                   type="text"
                   className="w-full px-4 py-3 border-2 border-black bg-stone-50 focus:bg-white focus:outline-none focus:shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] transition-all"
-                  placeholder="e.g. ACQUIRE_APPOINTMENT"
+                  placeholder="e.g. Book a 15-minute demo"
                   value={formData.goal}
                   onChange={e => setFormData({...formData, goal: e.target.value})}
                 />
@@ -218,7 +218,7 @@ const AgentBuilder: React.FC<AgentBuilderProps> = ({ onSave, initialAgent, onCan
                 ) : (
                   <span className="flex items-center">
                     <Sparkles className="h-4 w-4 mr-2" />
-                    {initialAgent ? 'REGENERATE SCRIPT' : 'GENERATE SCRIPT'}
+                    {initialAgent ? 'Regenerate script' : 'Generate script'}
                   </span>
                 )}
               </button>
@@ -238,7 +238,7 @@ const AgentBuilder: React.FC<AgentBuilderProps> = ({ onSave, initialAgent, onCan
                   className="w-full mt-2 flex items-center justify-center px-4 py-3 bg-stone-200 text-black border-2 border-black font-bold uppercase tracking-wider hover:bg-stone-300 hover:shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] transition-all"
                 >
                   <Edit3 className="h-4 w-4 mr-2" />
-                  Skip & Edit Manually
+                  Write it myself
                 </button>
               )}
             </div>
@@ -255,13 +255,13 @@ const AgentBuilder: React.FC<AgentBuilderProps> = ({ onSave, initialAgent, onCan
                   Codebase Preview
                 </h3>
                 <span className="px-3 py-1 bg-green-200 text-black text-xs font-bold border-2 border-black uppercase">
-                  {initialAgent ? 'EDIT_MODE' : 'AI_GENERATED'}
+                  {initialAgent ? 'Editing' : 'Written by AI'}
                 </span>
               </div>
 
               <div className="space-y-6 flex-1">
                 <div>
-                  <label className="block text-xs font-bold text-black uppercase mb-2">Init Sequence (Opening)</label>
+                  <label className="block text-xs font-bold text-black uppercase mb-2">Opening line</label>
                   <textarea
                     className="w-full px-4 py-3 bg-stone-100 border-2 border-black focus:outline-none focus:shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] transition-shadow text-black font-medium"
                     rows={2}
@@ -271,7 +271,7 @@ const AgentBuilder: React.FC<AgentBuilderProps> = ({ onSave, initialAgent, onCan
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-black uppercase mb-2">Counter-Measure (Objection Handling)</label>
+                  <label className="block text-xs font-bold text-black uppercase mb-2">Handling objections</label>
                   <textarea
                     className="w-full px-4 py-3 bg-stone-100 border-2 border-black focus:outline-none focus:shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] transition-shadow text-black font-medium"
                     rows={3}
@@ -281,7 +281,7 @@ const AgentBuilder: React.FC<AgentBuilderProps> = ({ onSave, initialAgent, onCan
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-black uppercase mb-2">Termination Protocol (Closing)</label>
+                  <label className="block text-xs font-bold text-black uppercase mb-2">Closing</label>
                   <textarea
                     className="w-full px-4 py-3 bg-stone-100 border-2 border-black focus:outline-none focus:shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] transition-shadow text-black font-medium"
                     rows={2}
@@ -304,7 +304,7 @@ const AgentBuilder: React.FC<AgentBuilderProps> = ({ onSave, initialAgent, onCan
                   className="flex items-center px-6 py-3 bg-orange-600 border-2 border-black text-white font-bold uppercase hover:bg-orange-500 hover:shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] transition-all active:translate-x-[2px] active:translate-y-[2px] active:shadow-none"
                 >
                   <Save className="h-5 w-5 mr-2" />
-                  {initialAgent ? 'UPDATE UNIT' : 'COMPILE & SAVE'}
+                  {initialAgent ? 'Save changes' : 'Save agent'}
                 </button>
               </div>
             </div>
@@ -313,9 +313,9 @@ const AgentBuilder: React.FC<AgentBuilderProps> = ({ onSave, initialAgent, onCan
               <div className="p-4 bg-white border-2 border-black mb-4">
                 <Sparkles className="h-8 w-8 text-black" />
               </div>
-              <h3 className="text-xl font-bold text-black uppercase tracking-widest">Awaiting Input</h3>
+              <h3 className="text-xl font-bold text-black uppercase tracking-widest">Your script appears here</h3>
               <p className="text-stone-600 mt-2 max-w-sm text-center font-mono text-sm">
-                Enter parameters on the left console to initiate script generation algorithms.
+                Fill in the details on the left and generate a script, or write one yourself.
               </p>
             </div>
           )}

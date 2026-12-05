@@ -65,8 +65,30 @@ export const Field: React.FC<{ label: string } & React.InputHTMLAttributes<HTMLI
   </div>
 );
 
+/** Turn a Firebase Google sign-in error into a message that says what to do. */
 export function googleError(err: any): string {
-  if (err?.code === 'auth/unauthorized-domain') return `This domain (${window.location.hostname}) isn't authorized in Firebase.`;
-  if (err?.code === 'auth/popup-closed-by-user') return 'The Google sign-in window was closed.';
-  return 'Google sign-in failed. Try again.';
+  const code: string = err?.code || '';
+  switch (code) {
+    case 'auth/unauthorized-domain':
+      return `This domain (${window.location.hostname}) isn't authorized for sign-in. Add it in Firebase Console → Authentication → Settings → Authorized domains.`;
+    case 'auth/operation-not-allowed':
+      return 'Google sign-in is turned off for this project. Enable it in Firebase Console → Authentication → Sign-in method.';
+    case 'auth/popup-closed-by-user':
+    case 'auth/cancelled-popup-request':
+    case 'auth/user-cancelled':
+      return 'The Google sign-in window was closed before finishing.';
+    case 'auth/popup-blocked':
+      return 'Your browser blocked the Google sign-in window. Allow pop-ups for this site and try again.';
+    case 'auth/network-request-failed':
+      return 'Couldn’t reach Google. Check your connection and try again.';
+    case 'auth/account-exists-with-different-credential':
+      return 'An account with this email already exists. Sign in with email and password instead.';
+    case 'auth/invalid-api-key':
+    case 'auth/api-key-not-valid.-please-pass-a-valid-api-key.':
+      return 'The Firebase API key for this deployment is missing or invalid. Check the VITE_FIREBASE_* environment variables.';
+    case 'auth/internal-error':
+      return 'Firebase returned an internal error. Check that this domain is authorized and the Firebase env vars match your project.';
+    default:
+      return `Google sign-in failed${code ? ` (${code})` : ''}. Try again.`;
+  }
 }

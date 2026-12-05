@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { AuthShell, Divider, Field, GoogleButton, googleError } from './AuthShell';
@@ -8,7 +8,11 @@ const Login: React.FC = () => {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const { login, signInWithGoogle } = useAuth();
+  const { login, signInWithGoogle, redirectError } = useAuth();
+
+  useEffect(() => {
+    if (redirectError) setError(googleError(redirectError));
+  }, [redirectError]);
   const navigate = useNavigate();
 
   const handleSubmit = async (e: React.FormEvent) => {

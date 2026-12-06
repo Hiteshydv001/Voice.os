@@ -41,7 +41,7 @@ const TRANSCRIPT = [
 
 const LandingPage: React.FC = () => {
   const navigate = useNavigate();
-  const { currentUser } = useAuth();
+  const { isSignedIn: currentUser } = useAuth();
   const [faqOpen, setFaqOpen] = useState<number | null>(0);
   const start = () => navigate(currentUser ? '/app/dashboard' : '/signup');
 

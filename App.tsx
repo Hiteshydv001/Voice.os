@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { HashRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import Layout from './components/Layout';
@@ -14,17 +14,16 @@ import { AgentBuilderPage } from './components/AgentBuilder/AgentBuilderPage';
 import LeadsManager from './components/LeadsManager';
 import CampaignManager from './components/CampaignManager';
 import CallSimulator from './components/CallSimulator';
-import SubscriptionModal from './components/SubscriptionModal';
-import PaymentSuccess from './components/PaymentSuccess';
 import VoiceCloning from './components/VoiceCloning';
 import DemoSchedule from './components/DemoSchedule';
 import Settings from './components/Settings';
 import { storage } from './services/storageService';
 import { makeOutboundCall } from './services/twilioService';
-import { deductCredits } from './services/userService';
 import { Agent, Campaign, Lead, ActivityLog, CallHistoryRecord } from './types';
 import { Phone, Edit, Bot } from 'lucide-react';
 import { useCustomAlert } from './components/ui/custom-alert';
+import { ClerkWithRouter } from './components/Auth/ClerkSetup';
+import { getToken as getClerkToken } from '@clerk/react';
 
 // Suppress ResizeObserver warnings globally (known React Flow issue)
 if (typeof window !== 'undefined') {
@@ -37,7 +36,7 @@ if (typeof window !== 'undefined') {
 }
 
 const AppContent: React.FC = () => {
-  const { currentUser, userProfile, refreshProfile } = useAuth();
+  const { currentUser } = useAuth();
   const { showAlert, AlertComponent } = useCustomAlert();
   const [agents, setAgents] = useState<Agent[]>([]);
   const [leads, setLeads] = useState<Lead[]>([]);
@@ -45,7 +44,6 @@ const AppContent: React.FC = () => {
   const [logs, setLogs] = useState<ActivityLog[]>([]);
   const [simulatingAgent, setSimulatingAgent] = useState<Agent | null>(null);
   const [editingAgent, setEditingAgent] = useState<Agent | null>(null);
-  const [showSubscription, setShowSubscription] = useState(false);
 
   // Load initial data when currentUser changes
   useEffect(() => {
@@ -94,9 +92,12 @@ const AppContent: React.FC = () => {
     let attempts = 0;
     let disposed = false;
 
-    const connect = () => {
+    const connect = async () => {
       if (disposed) return;
-      ws = new WebSocket(wsUrl);
+      // The backend only lets the signed-in owner subscribe to call events.
+      const token = (await getClerkToken().catch(() => null)) || '';
+      if (disposed) return;
+      ws = new WebSocket(`${wsUrl}?token=${encodeURIComponent(token)}`);
       ws.onopen = () => { attempts = 0; };
       ws.onmessage = async (evt) => {
         try {
@@ -262,16 +263,8 @@ const AppContent: React.FC = () => {
     // Initialize call results array
     const callResults: import('./types').CampaignCallResult[] = [];
 
-    // 2. CHECK CREDITS
-    const costPerCall = 5;
-    const currentCredits = userProfile?.credits || 0;
     const uid = currentUser!.uid;
     const selectedAgent = agent!;
-
-    if (currentCredits < 5) {
-        setShowSubscription(true);
-        return;
-    }
 
     async function continueCampaign() {
       // 3. Save Campaign
@@ -299,9 +292,6 @@ const AppContent: React.FC = () => {
       // 4. Async Loop to process calls
       async function processCalls() {
         for (let i = 0; i < targetLeads.length; i++) {
-            // Re-check credits before EACH call in case they run out mid-campaign
-            await refreshProfile(); 
-            
             const lead = targetLeads[i];
 
             // Update Campaign Progress in UI with current results
@@ -380,10 +370,6 @@ const AppContent: React.FC = () => {
             await import('./services/trafficAnalyticsService').then(module => 
                 module.trackCall(uid, isConversion)
             );
-
-            // DEDUCT CREDITS
-            await deductCredits(uid, costPerCall);
-            refreshProfile(); // Trigger UI update for credit counter
 
             // Update Lead Status
             setLeads(prev => {
@@ -476,22 +462,12 @@ const AppContent: React.FC = () => {
 
   return (
     <>
-      {showSubscription && (
-          <SubscriptionModal 
-            currentCredits={userProfile?.credits || 0} 
-            onClose={() => setShowSubscription(false)} 
-          />
-      )}
-      
       <Routes>
         {/* Public Routes */}
         <Route path="/" element={<LandingPage />} />
-        <Route path="/login" element={<Login />} />
-        <Route path="/signup" element={<SignUp />} />
+        <Route path="/login/*" element={<Login />} />
+        <Route path="/signup/*" element={<SignUp />} />
         
-        {/* Payment Routes */}
-        <Route path="/payment-success" element={<PaymentSuccess />} />
-
         {/* Protected App Routes */}
         <Route path="/app" element={
           <ProtectedRoute>
@@ -610,11 +586,13 @@ const AppContent: React.FC = () => {
 
 const App: React.FC = () => {
   return (
-    <AuthProvider>
-      <HashRouter>
-        <AppContent />
-      </HashRouter>
-    </AuthProvider>
+    <BrowserRouter>
+      <ClerkWithRouter>
+        <AuthProvider>
+          <AppContent />
+        </AuthProvider>
+      </ClerkWithRouter>
+    </BrowserRouter>
   );
 };
 

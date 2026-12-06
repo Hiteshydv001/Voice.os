@@ -1,42 +1,51 @@
-import { createVerify } from "crypto";
+import { createPublicKey, createVerify, KeyObject } from "crypto";
 import { Request, Response, NextFunction } from "express";
 import twilio from "twilio";
 
 // ---------------------------------------------------------------------------
-// Firebase ID token verification (no firebase-admin dependency).
-// Tokens are RS256 JWTs signed by Google; we check the signature against
-// Google's published certificates and validate audience, issuer and expiry.
-// https://firebase.google.com/docs/auth/admin/verify-id-tokens#verify_id_tokens_using_a_third-party_jwt_library
+// Clerk session-token verification (no extra dependency).
+// Session tokens are RS256 JWTs signed by your Clerk instance. We verify the
+// signature against the instance JWKS, then check issuer, expiry and, when
+// present, that the token was minted for one of our own origins (azp).
+// https://clerk.com/docs/backend-requests/manual-jwt
 // ---------------------------------------------------------------------------
 
-const CERTS_URL =
-  "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com";
-
-const PROJECT_ID = process.env.FIREBASE_PROJECT_ID || "";
+const CLERK_ISSUER = (process.env.CLERK_ISSUER || "").replace(/\/$/, "");
 const IS_PROD = process.env.NODE_ENV === "production";
 
-let certCache: { certs: Record<string, string>; expires: number } | null = null;
+let jwksCache: { keys: Map<string, KeyObject>; expires: number } | null = null;
 
-async function getCerts(): Promise<Record<string, string>> {
-  if (certCache && certCache.expires > Date.now()) return certCache.certs;
-  const res = await fetch(CERTS_URL);
-  if (!res.ok) throw new Error(`Failed to fetch Google certs: ${res.status}`);
-  const maxAge = /max-age=(\d+)/.exec(res.headers.get("cache-control") || "");
-  const certs = (await res.json()) as Record<string, string>;
-  certCache = { certs, expires: Date.now() + (maxAge ? parseInt(maxAge[1], 10) * 1000 : 3600_000) };
-  return certs;
+async function getSigningKey(kid: string): Promise<KeyObject | undefined> {
+  const fresh = !jwksCache || jwksCache.expires < Date.now();
+  if (fresh || !jwksCache!.keys.has(kid)) {
+    const res = await fetch(`${CLERK_ISSUER}/.well-known/jwks.json`);
+    if (!res.ok) throw new Error(`Failed to fetch Clerk JWKS: ${res.status}`);
+    const { keys } = (await res.json()) as { keys: any[] };
+    const map = new Map<string, KeyObject>();
+    for (const jwk of keys) {
+      if (jwk.kid && jwk.kty === "RSA") map.set(jwk.kid, createPublicKey({ key: jwk, format: "jwk" }));
+    }
+    jwksCache = { keys: map, expires: Date.now() + 3600_000 };
+  }
+  return jwksCache!.keys.get(kid);
 }
 
 function b64urlJson(part: string): any {
   return JSON.parse(Buffer.from(part, "base64url").toString("utf8"));
 }
 
-export interface AuthedUser {
-  uid: string;
-  email?: string;
+/** Origins allowed to have minted a token (the token's `azp` claim). Set by the server. */
+let isAllowedOrigin: (origin: string) => boolean = () => true;
+export function setAllowedOriginCheck(fn: (origin: string) => boolean) {
+  isAllowedOrigin = fn;
 }
 
-export async function verifyIdToken(token: string): Promise<AuthedUser> {
+export interface AuthedUser {
+  /** Clerk user id. Also the Firebase uid, via Clerk's Firebase integration. */
+  uid: string;
+}
+
+export async function verifySessionToken(token: string): Promise<AuthedUser> {
   const parts = token.split(".");
   if (parts.length !== 3) throw new Error("Malformed token");
   const [h, p, sig] = parts;
@@ -44,34 +53,36 @@ export async function verifyIdToken(token: string): Promise<AuthedUser> {
   const payload = b64urlJson(p);
 
   if (header.alg !== "RS256") throw new Error("Unexpected token algorithm");
-  const certs = await getCerts();
-  const cert = certs[header.kid];
-  if (!cert) throw new Error("Unknown signing key");
+  const key = await getSigningKey(header.kid);
+  if (!key) throw new Error("Unknown signing key");
 
   const verifier = createVerify("RSA-SHA256");
   verifier.update(`${h}.${p}`);
-  if (!verifier.verify(cert, Buffer.from(sig, "base64url"))) throw new Error("Bad signature");
+  if (!verifier.verify(key, Buffer.from(sig, "base64url"))) throw new Error("Bad signature");
 
   const now = Math.floor(Date.now() / 1000);
-  if (payload.aud !== PROJECT_ID) throw new Error("Wrong audience");
-  if (payload.iss !== `https://securetoken.google.com/${PROJECT_ID}`) throw new Error("Wrong issuer");
-  if (typeof payload.exp !== "number" || payload.exp < now - 30) throw new Error("Token expired");
-  if (typeof payload.iat !== "number" || payload.iat > now + 300) throw new Error("Token issued in the future");
+  const leeway = 10;
+  if (payload.iss !== CLERK_ISSUER) throw new Error("Wrong issuer");
+  if (typeof payload.exp !== "number" || payload.exp < now - leeway) throw new Error("Token expired");
+  if (typeof payload.nbf === "number" && payload.nbf > now + leeway) throw new Error("Token not yet valid");
   if (!payload.sub) throw new Error("Missing subject");
+  if (payload.azp && !isAllowedOrigin(String(payload.azp).replace(/\/$/, ""))) {
+    throw new Error("Token issued for an unknown origin");
+  }
 
-  return { uid: payload.sub, email: payload.email };
+  return { uid: payload.sub };
 }
 
-/** True when the server can verify tokens. In development without a project id, auth is skipped. */
+/** True when the server checks tokens. In development without CLERK_ISSUER, auth is skipped. */
 export function authEnforced(): boolean {
-  return !!PROJECT_ID || IS_PROD;
+  return !!CLERK_ISSUER || IS_PROD;
 }
 
-if (!PROJECT_ID) {
+if (!CLERK_ISSUER) {
   if (IS_PROD) {
-    console.error("❌ FIREBASE_PROJECT_ID is not set: all /api requests will be rejected until it is.");
+    console.error("❌ CLERK_ISSUER is not set: all /api requests will be rejected until it is.");
   } else {
-    console.warn("⚠️  FIREBASE_PROJECT_ID is not set: /api auth is DISABLED (development only).");
+    console.warn("⚠️  CLERK_ISSUER is not set: /api auth is DISABLED (development only).");
   }
 }
 
@@ -79,18 +90,18 @@ export async function userFromBearer(header: string | undefined): Promise<Authed
   const m = /^Bearer (.+)$/.exec(header || "");
   if (!m) return null;
   try {
-    return await verifyIdToken(m[1]);
+    return await verifySessionToken(m[1]);
   } catch (err: any) {
-    console.warn("Rejected ID token:", err.message);
+    console.warn("Rejected session token:", err.message);
     return null;
   }
 }
 
-/** Express middleware: require a valid Firebase ID token. Sets res.locals.user. */
+/** Express middleware: require a valid Clerk session token. Sets res.locals.user. */
 export async function requireUser(req: Request, res: Response, next: NextFunction) {
   if (req.method === "OPTIONS") return next();
   if (!authEnforced()) return next();
-  if (!PROJECT_ID) {
+  if (!CLERK_ISSUER) {
     res.status(503).json({ error: "Server authentication is not configured." });
     return;
   }

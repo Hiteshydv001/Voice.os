@@ -22,6 +22,8 @@ import { makeOutboundCall } from './services/twilioService';
 import { Agent, Campaign, Lead, ActivityLog, CallHistoryRecord } from './types';
 import { Phone, Edit, Bot } from 'lucide-react';
 import { useCustomAlert } from './components/ui/custom-alert';
+import { ClerkWithRouter } from './components/Auth/ClerkSetup';
+import { getToken as getClerkToken } from '@clerk/react';
 
 // Suppress ResizeObserver warnings globally (known React Flow issue)
 if (typeof window !== 'undefined') {
@@ -93,7 +95,7 @@ const AppContent: React.FC = () => {
     const connect = async () => {
       if (disposed) return;
       // The backend only lets the signed-in owner subscribe to call events.
-      const token = await currentUser.getIdToken().catch(() => '');
+      const token = (await getClerkToken().catch(() => null)) || '';
       if (disposed) return;
       ws = new WebSocket(`${wsUrl}?token=${encodeURIComponent(token)}`);
       ws.onopen = () => { attempts = 0; };
@@ -463,8 +465,8 @@ const AppContent: React.FC = () => {
       <Routes>
         {/* Public Routes */}
         <Route path="/" element={<LandingPage />} />
-        <Route path="/login" element={<Login />} />
-        <Route path="/signup" element={<SignUp />} />
+        <Route path="/login/*" element={<Login />} />
+        <Route path="/signup/*" element={<SignUp />} />
         
         {/* Protected App Routes */}
         <Route path="/app" element={
@@ -584,11 +586,13 @@ const AppContent: React.FC = () => {
 
 const App: React.FC = () => {
   return (
-    <AuthProvider>
-      <BrowserRouter>
-        <AppContent />
-      </BrowserRouter>
-    </AuthProvider>
+    <BrowserRouter>
+      <ClerkWithRouter>
+        <AuthProvider>
+          <AppContent />
+        </AuthProvider>
+      </ClerkWithRouter>
+    </BrowserRouter>
   );
 };
 

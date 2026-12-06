@@ -1,6 +1,6 @@
-import { auth } from './firebase';
+import { getToken as getClerkToken } from '@clerk/react';
 
-// The backend requires a Firebase ID token on every /api request. Rather than
+// The backend requires a Clerk session token on every /api request. Rather than
 // threading it through each service, wrap fetch once: requests to our backend
 // (and same-origin /api calls through the dev proxy) get an Authorization
 // header; requests to any other host are left untouched.
@@ -18,10 +18,14 @@ function isBackendRequest(url: URL): boolean {
   return url.origin === window.location.origin && url.pathname.startsWith('/api/');
 }
 
-/** Current user's ID token, or null when signed out. Refreshed by Firebase as needed. */
-export async function getIdToken(): Promise<string | null> {
-  const user = auth.currentUser;
-  return user ? user.getIdToken() : null;
+/** Current Clerk session token, or null when signed out (or Clerk isn't configured). */
+export async function getSessionToken(): Promise<string | null> {
+  if (!import.meta.env.VITE_CLERK_PUBLISHABLE_KEY) return null;
+  try {
+    return await getClerkToken();
+  } catch {
+    return null;
+  }
 }
 
 export function installBackendAuth() {
@@ -37,7 +41,7 @@ export function installBackendAuth() {
     }
     if (!isBackendRequest(url)) return originalFetch(input, init);
 
-    const token = await getIdToken();
+    const token = await getSessionToken();
     if (!token) return originalFetch(input, init);
 
     const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));

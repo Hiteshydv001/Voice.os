@@ -1,28 +1,32 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
-import { 
-  User, 
-  onAuthStateChanged, 
-  signInWithEmailAndPassword, 
-  createUserWithEmailAndPassword, 
-  signInWithPopup,
-  signInWithRedirect,
-  getRedirectResult,
-  signOut as firebaseSignOut 
-} from 'firebase/auth';
-import { auth, googleProvider } from '../services/firebase';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { useAuth as useClerkAuth, useClerk } from '@clerk/react';
+import { User, onAuthStateChanged, signInWithCustomToken, signOut as firebaseSignOut } from 'firebase/auth';
+import { auth } from '../services/firebase';
 import { initializeUserProfile, getUserProfile, UserProfile } from '../services/userService';
 
+/**
+ * Auth = Clerk (sign-in, sessions, account UI) + Firebase (data access).
+ *
+ * Clerk is the identity provider. After a Clerk sign-in we exchange a Clerk-issued
+ * Firebase custom token (Clerk's Firebase integration, JWT template
+ * "integration_firebase") for a Firebase session, so Firestore and its security
+ * rules keep working. The Firebase uid equals the Clerk user id.
+ */
+
+const FIREBASE_TEMPLATE = 'integration_firebase';
+
 interface AuthContextType {
+  /** Firebase user for the signed-in Clerk user (uid = Clerk user id). */
   currentUser: User | null;
   userProfile: UserProfile | null;
+  /** True until Clerk has loaded and, when signed in, Firebase is connected. */
   loading: boolean;
-  login: (email: string, password: string) => Promise<void>;
-  signup: (email: string, password: string) => Promise<void>;
-  signInWithGoogle: () => Promise<void>;
-  /** Error from a Google redirect sign-in that finished on page load, if any. */
-  redirectError: any;
+  isSignedIn: boolean;
+  /** Set when the Clerk → Firebase exchange fails (usually: integration not enabled). */
+  syncError: string | null;
   logout: () => Promise<void>;
   refreshProfile: () => Promise<void>;
+  openAccount: () => void;
 }
 
 const AuthContext = createContext<AuthContextType | null>(null);
@@ -34,93 +38,87 @@ export const useAuth = () => {
 };
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const { isLoaded, isSignedIn, userId, getToken, signOut } = useClerkAuth();
+  const clerk = useClerk();
+  const [currentUser, setCurrentUser] = useState<User | null>(auth.currentUser);
+  const [firebaseReady, setFirebaseReady] = useState(false);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [redirectError, setRedirectError] = useState<any>(null);
+  const [syncError, setSyncError] = useState<string | null>(null);
 
-  const refreshProfile = async () => {
-    if (currentUser) {
-      const profile = await getUserProfile(currentUser.uid);
-      setUserProfile(profile);
-    }
-  };
-
-  // Finish a Google redirect sign-in (used when the popup can't open).
+  // Track the Firebase session.
   useEffect(() => {
-    getRedirectResult(auth).catch((err) => {
-      console.error('Google redirect sign-in failed:', err);
-      setRedirectError(err);
-    });
-  }, []);
-
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+    return onAuthStateChanged(auth, async (user) => {
       setCurrentUser(user);
-      if (user) {
-        // Load or Initialize Profile (Credits)
-        try {
-          const profile = await initializeUserProfile(user.uid, user.email || '');
-          setUserProfile(profile);
-        } catch (error) {
-          console.error("Failed to load user profile", error);
-        }
-      } else {
+      setFirebaseReady(true);
+      if (!user) {
         setUserProfile(null);
-      }
-      setLoading(false);
-    });
-    return unsubscribe;
-  }, []);
-
-  const login = async (email: string, password: string) => {
-    await signInWithEmailAndPassword(auth, email, password);
-  };
-
-  const signup = async (email: string, password: string) => {
-    await createUserWithEmailAndPassword(auth, email, password);
-  };
-
-  const signInWithGoogle = async () => {
-    setRedirectError(null);
-    try {
-      await signInWithPopup(auth, googleProvider);
-    } catch (err: any) {
-      // Popups can be blocked by the browser or unsupported (in-app browsers,
-      // strict cross-origin headers). Fall back to a full-page redirect.
-      const fallbackCodes = [
-        'auth/popup-blocked',
-        'auth/operation-not-supported-in-this-environment',
-        'auth/web-storage-unsupported',
-      ];
-      if (fallbackCodes.includes(err?.code)) {
-        await signInWithRedirect(auth, googleProvider);
         return;
       }
-      throw err;
-    }
-  };
+      try {
+        setUserProfile(await initializeUserProfile(user.uid, user.email || ''));
+      } catch (error) {
+        console.error('Failed to load user profile', error);
+      }
+    });
+  }, []);
 
-  const logout = async () => {
-    await firebaseSignOut(auth);
-    setUserProfile(null);
-  };
+  // Keep Firebase in step with Clerk: sign in with a Clerk-minted custom token,
+  // or sign out of Firebase when the Clerk session ends.
+  useEffect(() => {
+    if (!isLoaded || !firebaseReady) return;
+    let cancelled = false;
 
-  const value = {
-    currentUser,
-    userProfile,
+    (async () => {
+      if (!isSignedIn) {
+        setSyncError(null);
+        if (auth.currentUser) await firebaseSignOut(auth).catch(() => {});
+        return;
+      }
+      if (auth.currentUser?.uid === userId) return;
+      try {
+        const token = await getToken({ template: FIREBASE_TEMPLATE });
+        if (!token) throw new Error('Clerk returned no Firebase token.');
+        await signInWithCustomToken(auth, token);
+        if (!cancelled) setSyncError(null);
+      } catch (err: any) {
+        console.error('Clerk → Firebase sign-in failed:', err);
+        if (!cancelled) {
+          setSyncError(
+            /template|not found|404/i.test(String(err?.message || err))
+              ? 'Firebase integration is not enabled in Clerk.'
+              : err?.message || 'Could not connect your account to the database.'
+          );
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isLoaded, isSignedIn, userId, firebaseReady, getToken]);
+
+  const refreshProfile = useCallback(async () => {
+    if (currentUser) setUserProfile(await getUserProfile(currentUser.uid));
+  }, [currentUser]);
+
+  const logout = useCallback(async () => {
+    await firebaseSignOut(auth).catch(() => {});
+    await signOut({ redirectUrl: '/' });
+  }, [signOut]);
+
+  const signedInAndSynced = !!isSignedIn && currentUser?.uid === userId;
+  const loading = !isLoaded || !firebaseReady || (!!isSignedIn && !signedInAndSynced && !syncError);
+
+  const value: AuthContextType = {
+    currentUser: signedInAndSynced ? currentUser : null,
+    userProfile: signedInAndSynced ? userProfile : null,
     loading,
-    login,
-    signup,
-    signInWithGoogle,
-    redirectError,
+    isSignedIn: !!isSignedIn,
+    syncError,
     logout,
-    refreshProfile
+    refreshProfile,
+    openAccount: () => clerk.openUserProfile(),
   };
 
-  return (
-    <AuthContext.Provider value={value}>
-      {!loading && children}
-    </AuthContext.Provider>
-  );
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };

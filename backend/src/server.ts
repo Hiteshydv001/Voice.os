@@ -12,7 +12,7 @@ import {
   handleFrontendConnection,
 } from "./sessionManager";
 import functions, { scheduledDemos } from "./functionHandlers";
-import { requireUser, requireTwilioSignature, userFromBearer, authEnforced } from "./auth";
+import { requireUser, requireTwilioSignature, userFromBearer, authEnforced, setAllowedOriginCheck } from "./auth";
 
 dotenv.config();
 
@@ -65,10 +65,14 @@ const corsOptions = {
 };
 
 app.use(cors(corsOptions));
+// A Clerk token's "azp" (the site that requested it) must be one of our origins.
+setAllowedOriginCheck((origin) =>
+  corsOptions.origin.some((o) => (typeof o === "string" ? o === origin : o.test(origin)))
+);
 app.use(express.json({ limit: "10mb" }));
 app.use(express.urlencoded({ extended: false }));
 
-// Every /api route needs a signed-in user, except Twilio's webhook (signed by Twilio).
+// Every /api route needs a signed-in Clerk user, except Twilio's webhook (signed by Twilio).
 app.use("/api", (req, res, next) => {
   if (req.path === "/twilio/recording-callback") return requireTwilioSignature(req, res, next);
   return requireUser(req, res, next);

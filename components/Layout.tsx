@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { Settings, LogOut, Activity, ChevronDown } from 'lucide-react';
+import { Settings, LogOut, Activity, ChevronDown, UserRound } from 'lucide-react';
 import { Logo } from './Logo';
 
 const NAV = [
@@ -16,7 +16,7 @@ const NAV = [
 ];
 
 const Layout: React.FC = () => {
-  const { logout, currentUser } = useAuth();
+  const { logout, currentUser, openAccount } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -94,6 +94,13 @@ const Layout: React.FC = () => {
                 <div className="absolute right-0 mt-2 w-60 vo-card p-1.5 vo-fade-up">
                   <div className="px-2.5 py-2 text-xs text-[var(--vo-muted)] truncate">{email}</div>
                   <div className="h-px bg-[var(--vo-line)] my-1" />
+                  <button
+                    onClick={() => { setMenuOpen(false); openAccount(); }}
+                    className="w-full flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-[13px] text-neutral-700 hover:bg-black/5"
+                  >
+                    <UserRound className="h-4 w-4 text-[var(--vo-muted)]" />
+                    Manage account
+                  </button>
                   <MenuLink to="/app/settings" icon={Settings} label="Settings & API keys" />
                   <MenuLink to="/app/activity" icon={Activity} label="Usage & activity" />
                   <div className="h-px bg-[var(--vo-line)] my-1" />

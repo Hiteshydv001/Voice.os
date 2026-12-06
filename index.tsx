@@ -1,6 +1,10 @@
 import { createRoot } from 'react-dom/client';
 import App from './App';
 import './index.css';
+import { installBackendAuth } from './services/backendAuth';
+
+// Attach the signed-in user's ID token to backend requests.
+installBackendAuth();
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {

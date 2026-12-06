@@ -12,6 +12,7 @@ import {
   handleFrontendConnection,
 } from "./sessionManager";
 import functions, { scheduledDemos } from "./functionHandlers";
+import { requireUser, requireTwilioSignature, userFromBearer, authEnforced } from "./auth";
 
 dotenv.config();
 
@@ -41,16 +42,22 @@ if (!OPENAI_API_KEY) {
 const app = express();
 
 // CORS Configuration
+const EXTRA_ORIGINS = (process.env.ALLOWED_ORIGINS || "")
+  .split(",")
+  .map((o) => o.trim())
+  .filter(Boolean);
+
 const corsOptions = {
   origin: [
     'http://localhost:5173',
     'http://localhost:3000',
     'https://voice-os-frontend.web.app',
     'https://voice-os-frontend.firebaseapp.com',
-    /\.onrender\.com$/,
-    /\.netlify\.app$/,
-    /\.vercel\.app$/
-  ],
+    'https://voice-os-coral.vercel.app',
+    // Preview deployments of this project only (not any *.vercel.app site)
+    /^https:\/\/voice-os-[a-z0-9-]+\.vercel\.app$/,
+    ...EXTRA_ORIGINS,
+  ] as (string | RegExp)[],
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
   // Allow the custom ngrok header used by client-side helpers
@@ -58,15 +65,33 @@ const corsOptions = {
 };
 
 app.use(cors(corsOptions));
-app.use(express.json());
+app.use(express.json({ limit: "10mb" }));
+app.use(express.urlencoded({ extended: false }));
+
+// Every /api route needs a signed-in user, except Twilio's webhook (signed by Twilio).
+app.use("/api", (req, res, next) => {
+  if (req.path === "/twilio/recording-callback") return requireTwilioSignature(req, res, next);
+  return requireUser(req, res, next);
+});
 const server = http.createServer(app);
 
 // WebSocket Server with CORS
 const wss = new WebSocketServer({ 
   server,
-  verifyClient: (info: { origin: string; secure: boolean; req: IncomingMessage }) => {
+  verifyClient: (
+    info: { origin: string; secure: boolean; req: IncomingMessage },
+    done: (ok: boolean, code?: number, message?: string) => void
+  ) => {
+    const url = new URL(info.req.url || "/", "http://localhost");
+    // The /logs stream carries live call transcripts and can steer the model: owner only.
+    if (url.pathname === "/logs" && authEnforced()) {
+      userFromBearer(`Bearer ${url.searchParams.get("token") || ""}`).then((user) =>
+        user ? done(true) : done(false, 401, "Unauthorized")
+      );
+      return;
+    }
     const origin = info.origin || info.req.headers.origin;
-    if (!origin) return true; // Allow requests without origin (like Twilio)
+    if (!origin) return done(true); // Twilio media streams send no Origin
     
     // Check if origin matches any allowed origin
     const allowed = corsOptions.origin.some((allowedOrigin) => {
@@ -77,12 +102,10 @@ const wss = new WebSocketServer({
       }
       return false;
     });
-    
-    return allowed;
+
+    done(allowed);
   }
 });
-
-app.use(express.urlencoded({ extended: false }));
 
 // In production (dist), twiml.xml is in the same folder as server.js
 // In development (src), it's also in the same folder
@@ -94,7 +117,7 @@ app.get("/public-url", (_req, res) => {
 });
 
 // TwiML endpoint - Twilio calls this with GET request (not POST)
-app.get("/twiml", (req, res) => {
+app.get("/twiml", requireTwilioSignature, (req, res) => {
   try {
     if (!PUBLIC_URL) {
       console.error("PUBLIC_URL is not set");
@@ -150,7 +173,7 @@ app.get("/twiml", (req, res) => {
 });
 
 // Also support POST for backwards compatibility
-app.post("/twiml", (req, res) => {
+app.post("/twiml", requireTwilioSignature, (req, res) => {
   try {
     if (!PUBLIC_URL) {
       console.error("PUBLIC_URL is not set");
@@ -205,7 +228,7 @@ app.post("/twiml", (req, res) => {
 });
 
 // Legacy route for backward compatibility
-app.post("/voice/openai/incoming", (_req, res) => {
+app.post("/voice/openai/incoming", requireTwilioSignature, (_req, res) => {
   try {
     if (!PUBLIC_URL) {
       console.error("PUBLIC_URL is not set");
@@ -506,7 +529,14 @@ const getServerCallHistory: RequestHandler = (req, res) => {
   }
 };
 
-app.get('/api/call_history/:userId', getServerCallHistory);
+app.get('/api/call_history/:userId', (req, res, next) => {
+  const user = res.locals.user;
+  if (user && user.uid !== req.params.userId) {
+    res.status(403).json({ error: 'Forbidden' });
+    return;
+  }
+  next();
+}, getServerCallHistory);
 
 const updateDemo: express.RequestHandler = (req, res) => {
   const id = req.params.id as string;

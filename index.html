@@ -23,12 +23,6 @@
       };
     </script>
     <script>
-      // Stripe's SDK is optional; don't let a blocked script spam the console.
-      window.addEventListener('error', function (e) {
-        if (e.target && e.target.tagName === 'SCRIPT' && e.target.src && e.target.src.includes('js.stripe.com')) {
-          console.warn('Stripe SDK failed to load (expected if offline/blocked).');
-        }
-      }, true);
       if (typeof process === 'undefined') {
         window.process = { env: { NODE_ENV: 'development' } };
       }

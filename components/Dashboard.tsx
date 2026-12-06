@@ -1,12 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
-import { Phone, Users, CheckCircle, TrendingUp, Activity, PhoneOutgoing, X, Loader2, AlertTriangle, Coins, Plus } from 'lucide-react';
+import { Phone, Users, CheckCircle, TrendingUp, Activity, PhoneOutgoing, X, Loader2, AlertTriangle } from 'lucide-react';
 import { Agent, ActivityLog } from '../types';
 import { TWILIO_CONFIG } from '../config';
 import { makeOutboundCall } from '../services/twilioService';
 import { useAuth } from '../contexts/AuthContext';
-import { deductCredits } from '../services/userService';
-import SubscriptionModal from './SubscriptionModal';
 import { subscribeToWeeklyTraffic, DailyTrafficData } from '../services/trafficAnalyticsService';
 
 interface DashboardProps {
@@ -44,11 +42,10 @@ const StatCard = ({ title, value, change, icon: Icon, colorClass, action }: any)
 );
 
 const Dashboard: React.FC<DashboardProps> = ({ agents = [], logs = [], onAddLog }) => {
-  const { userProfile, currentUser, refreshProfile } = useAuth();
+  const { currentUser } = useAuth();
   
   // Dialer State
   const [isDialerOpen, setIsDialerOpen] = useState(false);
-  const [showSubscription, setShowSubscription] = useState(false);
   const [dialerNumber, setDialerNumber] = useState('');
   const [selectedAgentId, setSelectedAgentId] = useState('');
   const [callStatus, setCallStatus] = useState<'idle' | 'connecting' | 'calling' | 'success' | 'error'>('idle');
@@ -65,7 +62,6 @@ const Dashboard: React.FC<DashboardProps> = ({ agents = [], logs = [], onAddLog 
     { name: 'SUN', calls: 0, conversions: 0, date: '' },
   ]);
 
-  const CREDIT_COST_PER_CALL = 5;
 
   // Subscribe to real-time traffic analytics
   useEffect(() => {
@@ -116,14 +112,6 @@ const Dashboard: React.FC<DashboardProps> = ({ agents = [], logs = [], onAddLog 
   const handleCall = async () => {
     if (!dialerNumber || !selectedAgentId || !currentUser) return;
 
-    // Credit Check
-    const currentCredits = userProfile?.credits || 0;
-    if (currentCredits < CREDIT_COST_PER_CALL) {
-        setIsDialerOpen(false);
-        setShowSubscription(true);
-        return;
-    }
-
     const agent = agents.find(a => a.id === selectedAgentId);
     if (!agent) return;
 
@@ -141,10 +129,6 @@ const Dashboard: React.FC<DashboardProps> = ({ agents = [], logs = [], onAddLog 
         
         const callDuration = Math.floor((Date.now() - callStartTime) / 1000);
         
-        // Deduct Credits
-        await deductCredits(currentUser.uid, CREDIT_COST_PER_CALL);
-        await refreshProfile(); // Refresh UI
-
         setCallStatus('success');
         
         // Track call in real-time traffic analytics
@@ -207,14 +191,6 @@ const Dashboard: React.FC<DashboardProps> = ({ agents = [], logs = [], onAddLog 
 
   return (
     <div className="space-y-8 font-mono">
-      {/* Subscription Modal */}
-      {showSubscription && (
-        <SubscriptionModal 
-            currentCredits={userProfile?.credits || 0} 
-            onClose={() => setShowSubscription(false)} 
-        />
-      )}
-
       {/* Dialer Modal */}
       {isDialerOpen && (
         <div className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4 backdrop-blur-sm">
@@ -232,22 +208,6 @@ const Dashboard: React.FC<DashboardProps> = ({ agents = [], logs = [], onAddLog 
             <div className="p-6 space-y-6 bg-stone-50">
               {callStatus === 'idle' || callStatus === 'error' ? (
                 <>
-                  <div className="bg-white border-2 border-black p-3 flex items-start justify-between">
-                    <div className="flex items-start">
-                        <Coins className="h-5 w-5 text-black mt-0.5 mr-3 shrink-0" />
-                        <div>
-                        <p className="text-xs font-bold uppercase text-black">Balance</p>
-                        <p className={`text-sm font-bold font-mono ${(userProfile?.credits || 0) < 5 ? 'text-red-600' : 'text-stone-600'}`}>
-                            {userProfile?.credits || 0} CR
-                        </p>
-                        </div>
-                    </div>
-                    <div className="text-right">
-                         <p className="text-[10px] font-bold uppercase text-stone-500">Cost</p>
-                         <p className="text-xs font-bold font-mono text-black">-{CREDIT_COST_PER_CALL} CR</p>
-                    </div>
-                  </div>
-
                   {callStatus === 'error' && (
                     <div className="bg-red-100 border-2 border-red-600 p-3 flex items-start text-red-900">
                         <AlertTriangle className="h-5 w-5 mr-2 shrink-0" />
@@ -340,21 +300,7 @@ const Dashboard: React.FC<DashboardProps> = ({ agents = [], logs = [], onAddLog 
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        <StatCard 
-          title="Credits" 
-          value={userProfile?.credits || 0} 
-          icon={Coins} 
-          colorClass="bg-yellow-200"
-          action={
-              <button 
-                onClick={() => setShowSubscription(true)}
-                className="w-full text-xs font-bold uppercase bg-black text-white py-2 hover:bg-stone-800 flex items-center justify-center"
-              >
-                  <Plus className="h-3 w-3 mr-1" /> Add Credits
-              </button>
-          }
-        />
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <StatCard 
           title="Calls made" 
           value={totalCalls} 

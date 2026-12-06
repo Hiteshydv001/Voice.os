@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { Settings, LogOut, Activity, Coins, ChevronDown } from 'lucide-react';
+import { Settings, LogOut, Activity, ChevronDown } from 'lucide-react';
 import { Logo } from './Logo';
 
 const NAV = [
@@ -16,7 +16,7 @@ const NAV = [
 ];
 
 const Layout: React.FC = () => {
-  const { logout, currentUser, userProfile } = useAuth();
+  const { logout, currentUser } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -79,12 +79,6 @@ const Layout: React.FC = () => {
           </nav>
 
           <div className="flex items-center gap-2 shrink-0">
-            {userProfile && (
-              <span className="hidden sm:inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-[13px] text-[var(--vo-muted)]" title="Credits">
-                <Coins className="h-3.5 w-3.5" />
-                {userProfile.credits ?? 0}
-              </span>
-            )}
             <div className="relative" ref={menuRef}>
               <button
                 onClick={() => setMenuOpen((o) => !o)}
